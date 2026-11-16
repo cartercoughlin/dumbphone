@@ -1,11 +1,10 @@
-# Spotify Proxy
+# Dumbphone toolkit
 
-This small Android app appears as `Spotify` with package ID
-`com.carter.spotifyproxy`. Opening it launches the separately installed
-`com.spotify.music` app. It does not include, modify, or re-sign Spotify, so
-Spotify remains independently updatable through Aurora.
+Experiments, utilities, and device notes for making a TCL Flip 2 work as a practical dumbphone. The repository contains a Spotify launcher proxy and an experimental Android Auto setup.
 
-Build with Android Studio or Gradle after installing Android SDK Platform 35.
-The generated APK must be installed over ADB on the TCL Flip 2. If Dumb.co's
-launcher filters by exact package ID, the new package should appear; if it
-filters by app label, plan entitlement, or target activity, it may still hide it.
+- [TCL Flip 2 device and Android Auto notes](docs/tcl-flip-2.md) — setup, current status, troubleshooting, and recovery.
+- [Spotify launcher proxy](docs/spotify-proxy.md) — build and behavior notes for the Android app in `app/`.
+
+Android Auto is **experimental and not yet verified in a car**. The documented setup applies to a rooted Android 11 T408DL; similarly named TCL Flip models can run different software.
+
+Third-party APKs, Magisk modules, generated bundles, and build output are not part of this repository. Do not commit credentials, device identifiers, account data, or downloaded binaries.

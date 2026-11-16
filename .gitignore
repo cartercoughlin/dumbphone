@@ -4,3 +4,13 @@ app/build/
 local.properties
 *.keystore
 *.jks
+
+# Third-party downloads and extracted installation artifacts
+/aa4mg-install.zip
+/aa4mg-source.zip
+/aa4mg-source/
+/android-auto-bundle/
+/lsposed-release.json
+/lsposed-zygisk.zip
+/microg-gms.apk
+/microg-nosigspoof.zip
