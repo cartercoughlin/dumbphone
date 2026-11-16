@@ -32,7 +32,40 @@ was run; its Android 13 notification permission failed on Android 11, while the
 other reported supported permissions were granted. Android Auto's requested
 runtime permissions had not yet been granted during the last check.
 
-## Installation history
+## Earlier phone setup
+
+On the Mac, Android platform tools were installed with Homebrew, the phone was
+checked over ADB, and Aurora Store 4.8.4 was installed from a downloaded APK:
+
+```sh
+brew install android-platform-tools
+adb devices
+adb install /Users/cartercoughlin/Downloads/AuroraStore-4.8.4.apk
+```
+
+For another setup, replace the APK path with the location of the downloaded
+file. Accept the USB debugging authorization prompt on the phone if needed.
+The installed application settings screen can be opened with:
+
+```sh
+adb shell am start -W -a android.settings.MANAGE_APPLICATIONS_SETTINGS
+```
+
+For Avigilon Alta (`com.openpath.mobile`), the following location permissions
+were granted over ADB:
+
+```sh
+adb shell pm grant com.openpath.mobile android.permission.ACCESS_COARSE_LOCATION
+adb shell pm grant com.openpath.mobile android.permission.ACCESS_FINE_LOCATION
+adb shell pm grant com.openpath.mobile android.permission.ACCESS_BACKGROUND_LOCATION
+```
+
+The app must be installed and request these permissions for the commands to
+work. [PhoneTrack on F-Droid](https://f-droid.org/en/packages/com.gideontek.phonetrack/)
+was also noted as a relevant app; its installation and configuration are not
+documented here.
+
+## Android Auto installation history
 
 1. The phone was already rooted and ADB-authorized. The existing Google Play
    Services, Google Services Framework, and Play Store package names were absent.
