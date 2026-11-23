@@ -74,7 +74,7 @@ public class MainActivity extends Activity {
         List<Store.Item> items = Store.all(this);
         LinearLayout body = ui.screen("reminders", items.isEmpty() ? null : String.valueOf(items.size()), "type", "select", "speak");
 
-        View first = ui.row(body, "+", "new reminder", "hold * and speak", Ui.FG, this::startListening);
+        View first = ui.row(body, "+", "new reminder", "ok to speak · left key to type", Ui.FG, this::startListening);
 
         if (items.isEmpty()) {
             ui.spacer(body, 36);
@@ -110,7 +110,7 @@ public class MainActivity extends Activity {
         hideKeyboard();
         stopListening();
         mode = Mode.LISTEN;
-        LinearLayout body = ui.screen("listening", null, "cancel", "done", "done");
+        LinearLayout body = ui.screen("listening", null, "cancel", "done", "type");
         body.setGravity(Gravity.CENTER_HORIZONTAL);
         ui.spacer(body, 18);
         mic = new ImageView(this);
@@ -216,6 +216,14 @@ public class MainActivity extends Activity {
     }
 
     private void newTyped() { showEdit("", defaultTime(), -1, false); }
+
+    /** Listening → typing: keep whatever was already heard so it isn't lost. */
+    private void typeInstead() {
+        String partial = heard != null ? heard.getText().toString().trim() : "";
+        if (partial.isEmpty()) { newTyped(); return; }
+        Parser.Result p = Parser.parse(partial, LocalDateTime.now());
+        showEdit(p.title, p.when, -1, p.timeGuessed);
+    }
 
     // ================================================================ edit + time selector
     private void showEdit(String title, LocalDateTime when, int id, boolean guessed) {
@@ -358,8 +366,9 @@ public class MainActivity extends Activity {
         // In the edit screen * belongs to the T9 keyboard, which has its own hold-* voice typing.
         boolean star = code == KeyEvent.KEYCODE_STAR && mode != Mode.EDIT;
         boolean ok = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER;
-        // While listening, speak / * / OK mean "done talking" (the listening screen has no rows).
-        if (mode == Mode.LISTEN && (star || ok || right)) {
+        // While listening, * / OK mean "done talking" (the listening screen has no rows);
+        // the right key switches to typing.
+        if (mode == Mode.LISTEN && (star || ok)) {
             if (ev.getRepeatCount() == 0) finishListening();
             return true;
         }
@@ -374,7 +383,7 @@ public class MainActivity extends Activity {
         }
         switch (mode) {
             case LIST: newTyped(); return true;
-            case LISTEN: showList(); return true; // left = cancel; right is handled above
+            case LISTEN: if (left) showList(); else typeInstead(); return true;
             case MESSAGE: if (left) showList(); else newTyped(); return true;
             case EDIT: if (left) showList(); else save(); return true;
         }

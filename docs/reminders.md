@@ -9,11 +9,11 @@ Open **reminders** from the launcher's **all** list.
 | Screen | Left soft key | OK | Right soft key |
 | --- | --- | --- | --- |
 | List | type a reminder | open the focused row | speak a reminder (hold to talk) |
-| Listening | cancel | done (stop and transcribe) | done |
+| Listening | cancel | done (stop and transcribe) | type instead (keeps what was heard) |
 | New / edit | cancel | select | save |
 | Ringing | snooze 10 min | select | done |
 
-1. **Hold `*`**, say something like "call mom tomorrow at 5", and let go. Letting go ends the recording, the same as hold-`*` voice typing elsewhere on the phone. Holding the right soft key works the same way. After a quick tap of either key (or choosing **new reminder**), talk, then press **done**, OK or `*`. Recording also stops on its own after 10 seconds. Transcribing takes about 2–3 seconds. On the new/edit screen, `*` goes to the T9 keyboard, so hold-`*` dictates into the text field.
+1. **Hold `*`**, say something like "call mom tomorrow at 5", and let go. Letting go ends the recording, the same as hold-`*` voice typing elsewhere on the phone. Holding the right soft key works the same way. After a quick tap of either key (or choosing **new reminder**), talk, then press OK (**done**) or `*`. Press **type** to switch to typing. Recording also stops on its own after 10 seconds. Transcribing takes about 2–3 seconds. On the new/edit screen, `*` goes to the T9 keyboard, so hold-`*` dictates into the text field.
 2. On the confirm screen you can fix the text with T9. The **day**, **hour** and **minute** rows are a time selector: press ◀ ▶ to move by a day, an hour or 5 minutes. The line above them shows when the reminder rings and how far away that is.
 3. Save. The list groups reminders under *today*, *tomorrow*, *this week* and *later*. Open one to edit or delete it.
 
