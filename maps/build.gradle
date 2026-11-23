@@ -1,0 +1,39 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.carter.maps'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.carter.maps'
+        minSdk 26
+        targetSdk 30
+        versionCode 1
+        versionName '1.0'
+        // The T408DL is 32-bit only; shipping one ABI keeps MapLibre's native code small.
+        ndk { abiFilters 'armeabi-v7a' }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    testOptions { unitTests.returnDefaultValues = true }
+    buildFeatures { buildConfig true }
+}
+
+dependencies {
+    implementation 'org.maplibre.gl:android-sdk:11.11.0'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20240303'
+}

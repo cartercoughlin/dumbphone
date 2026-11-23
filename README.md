@@ -1,8 +1,9 @@
 # Dumbphone toolkit
 
-Experiments, utilities, and device notes for making a TCL Flip 2 work as a practical dumbphone. The repository contains a voice reminders app, a Spotify launcher proxy, and an experimental Android Auto setup.
+Experiments, utilities, and device notes for making a TCL Flip 2 work as a practical dumbphone. The repository contains a navigation app, a voice reminders app, a Spotify launcher proxy, and an experimental Android Auto setup.
 
 - [TCL Flip 2 device and Android Auto notes](docs/tcl-flip-2.md) — setup, current status, troubleshooting, and recovery.
+- [Maps](docs/maps.md) — OpenStreetMap turn-by-turn navigation with spoken directions, in `maps/`.
 - [Reminders](docs/reminders.md) — voice reminders with a keypad time selector, in `reminders/`.
 - [Spotify launcher proxy](docs/spotify-proxy.md) — build and behavior notes for the Android app in `app/`.
 

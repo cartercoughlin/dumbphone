@@ -1,0 +1,283 @@
+package com.carter.maps;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
+import android.text.Editable;
+import android.text.InputType;
+import android.text.TextWatcher;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import com.carter.maps.nav.Geo;
+import com.carter.maps.nav.Speech;
+import com.carter.maps.net.Photon;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/** Find a destination by voice or T9. Returns a Place to MapActivity. */
+public class SearchActivity extends Activity {
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final ExecutorService net = Executors.newSingleThreadExecutor();
+    private double hereLat = Double.NaN, hereLon = Double.NaN;
+    private EditText field;
+    private LinearLayout list;
+    private TextView status;
+    private SpeechRecognizer recognizer;
+    private boolean listening;
+    private int searchSeq;
+
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        Intent in = getIntent();
+        if (in.hasExtra("here_lat")) { hereLat = in.getDoubleExtra("here_lat", 0); hereLon = in.getDoubleExtra("here_lon", 0); }
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(0xFFF6F6F8);
+
+        TextView title = Look.text(this, "search", 22, Look.INK, Look.BOLD);
+        title.setPadding(Look.dp(this, 12), Look.dp(this, 6), Look.dp(this, 12), Look.dp(this, 6));
+        root.addView(title);
+
+        field = new EditText(this);
+        field.setHint("place or address");
+        field.setHintTextColor(Look.FAINT);
+        field.setTextColor(Look.INK);
+        field.setTextSize(17);
+        field.setTypeface(Look.MEDIUM);
+        field.setSingleLine(true);
+        field.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+        field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        field.setBackground(Look.rounded(0xFFE5E5EA, Look.dp(this, 10)));
+        field.setPadding(Look.dp(this, 10), Look.dp(this, 7), Look.dp(this, 10), Look.dp(this, 7));
+        LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(-1, -2);
+        flp.setMargins(Look.dp(this, 10), 0, Look.dp(this, 10), Look.dp(this, 4));
+        root.addView(field, flp);
+        field.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b2, int c) {}
+            @Override public void onTextChanged(CharSequence s, int a, int b2, int c) {}
+            @Override public void afterTextChanged(Editable s) {
+                main.removeCallbacks(debounced);
+                if (s.toString().trim().length() >= 3) main.postDelayed(debounced, 700);
+                else if (s.length() == 0) showRecents();
+            }
+        });
+        field.setOnEditorActionListener((v, id, ev) -> { search(field.getText().toString()); return true; });
+
+        status = Look.text(this, "", 13, Look.DIM, Look.MEDIUM);
+        status.setPadding(Look.dp(this, 14), Look.dp(this, 2), Look.dp(this, 14), Look.dp(this, 2));
+        root.addView(status);
+
+        ScrollView sv = new ScrollView(this);
+        sv.setVerticalScrollBarEnabled(false);
+        list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(Look.dp(this, 6), 0, Look.dp(this, 6), Look.dp(this, 6));
+        sv.addView(list);
+        root.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
+
+        LinearLayout soft = new LinearLayout(this);
+        soft.setPadding(Look.dp(this, 12), Look.dp(this, 5), Look.dp(this, 12), Look.dp(this, 7));
+        soft.addView(softLabel("back", Gravity.START), new LinearLayout.LayoutParams(0, -2, 1));
+        soft.addView(softLabel("select", Gravity.CENTER), new LinearLayout.LayoutParams(0, -2, 1));
+        soft.addView(softLabel("speak", Gravity.END), new LinearLayout.LayoutParams(0, -2, 1));
+        root.addView(soft);
+
+        setContentView(root);
+        Look.edgeToEdge(this, root, 0xFFF6F6F8);
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+        Look.hideTclMenuBar(this);
+
+        showRecents();
+        if (in.getBooleanExtra("voice", false)) main.postDelayed(this::listen, 300);
+        else field.requestFocus();
+    }
+
+    private TextView softLabel(String s, int g) {
+        TextView t = Look.text(this, s, 15, Look.BLUE, Look.BOLD);
+        t.setGravity(g);
+        return t;
+    }
+
+    private final Runnable debounced = () -> search(field.getText().toString());
+
+    // ---------------------------------------------------------------- results
+    private void showRecents() {
+        list.removeAllViews();
+        row("🎤", "speak a place", "press the right key and talk", this::listen);
+        List<Place> rec = Place.recents(this);
+        if (!rec.isEmpty()) section("recents");
+        for (Place p : rec) row(null, p.name, detail(p), () -> choose(p));
+        status.setText("");
+    }
+
+    private void search(String q) {
+        q = q.trim();
+        if (q.isEmpty()) return;
+        final int seq = ++searchSeq;
+        final String query = q;
+        status.setText("searching…");
+        net.execute(() -> {
+            try {
+                List<Place> res = Photon.search(query, hereLat, hereLon);
+                main.post(() -> { if (seq == searchSeq) showResults(query, res); });
+            } catch (Exception e) {
+                main.post(() -> { if (seq == searchSeq) status.setText("no connection — try again"); });
+            }
+        });
+    }
+
+    private void showResults(String q, List<Place> res) {
+        list.removeAllViews();
+        status.setText(res.isEmpty() ? "nothing found for “" + q + "”" : "");
+        View first = null;
+        for (Place p : res) {
+            View v = row(null, p.name, detail(p), () -> choose(p));
+            if (first == null) first = v;
+        }
+        row("🎤", "speak again", null, this::listen);
+        if (first != null && !field.hasFocus()) first.requestFocus();
+    }
+
+    private String detail(Place p) {
+        String d = p.detail;
+        if (!Double.isNaN(hereLat)) {
+            String dist = Speech.shortDistance(Geo.dist(hereLat, hereLon, p.lat, p.lon));
+            d = d.isEmpty() ? dist : dist + " · " + d;
+        }
+        return d;
+    }
+
+    private void choose(Place p) {
+        setResult(RESULT_OK, p.into(new Intent()));
+        finish();
+    }
+
+    private void section(String s) {
+        TextView t = Look.text(this, s, 12, Look.DIM, Look.BOLD);
+        t.setPadding(Look.dp(this, 8), Look.dp(this, 8), Look.dp(this, 8), Look.dp(this, 2));
+        list.addView(t);
+    }
+
+    private View row(String glyph, String primary, String secondary, Runnable click) {
+        LinearLayout r = new LinearLayout(this);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setFocusable(true);
+        r.setClickable(true);
+        r.setBackground(Look.pill(this));
+        r.setPadding(Look.dp(this, 8), Look.dp(this, 7), Look.dp(this, 8), Look.dp(this, 7));
+        if (glyph != null) {
+            TextView g = Look.text(this, glyph, 16, Look.INK, Look.BOLD);
+            g.setPadding(0, 0, Look.dp(this, 8), 0);
+            r.addView(g);
+        }
+        LinearLayout lines = new LinearLayout(this);
+        lines.setOrientation(LinearLayout.VERTICAL);
+        lines.setDuplicateParentStateEnabled(true);
+        TextView a = Look.text(this, primary, 17, Look.INK, Look.BOLD);
+        a.setTextColor(Look.focus(Look.INK, 0xFFFFFFFF));
+        a.setDuplicateParentStateEnabled(true);
+        a.setMaxLines(2);
+        lines.addView(a);
+        if (secondary != null && !secondary.isEmpty()) {
+            TextView s = Look.text(this, secondary, 13, Look.DIM, Look.MEDIUM);
+            s.setTextColor(Look.focus(Look.DIM, 0xFFDCE8FF));
+            s.setDuplicateParentStateEnabled(true);
+            s.setMaxLines(1);
+            s.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            s.setPadding(0, Look.dp(this, 2), 0, 0);
+            lines.addView(s);
+        }
+        r.addView(lines, new LinearLayout.LayoutParams(0, -2, 1));
+        r.setOnClickListener(v -> click.run());
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = Look.dp(this, 1);
+        list.addView(r, lp);
+        return r;
+    }
+
+    // ---------------------------------------------------------------- voice
+    private void listen() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 1);
+            return;
+        }
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) { status.setText("voice isn't available"); return; }
+        hideKeyboard();
+        stopListening();
+        listening = true;
+        status.setText("listening… say a place");
+        field.setText("");
+        recognizer = SpeechRecognizer.createSpeechRecognizer(this);
+        recognizer.setRecognitionListener(new RecognitionListener() {
+            @Override public void onReadyForSpeech(Bundle p) {}
+            @Override public void onBeginningOfSpeech() {}
+            @Override public void onRmsChanged(float v) {}
+            @Override public void onBufferReceived(byte[] bytes) {}
+            @Override public void onEndOfSpeech() { status.setText("got it…"); }
+            @Override public void onEvent(int t, Bundle p) {}
+            @Override public void onPartialResults(Bundle r) { String s = first(r); if (s != null) field.setText(s); }
+            @Override public void onResults(Bundle r) {
+                listening = false;
+                String s = first(r);
+                if (s == null || s.trim().isEmpty()) { status.setText("didn't catch that — press speak"); return; }
+                s = s.replaceFirst("(?i)^(navigate|directions|take me|go|drive) to ", "");
+                field.setText(s);
+                field.clearFocus();
+                search(s);
+            }
+            @Override public void onError(int e) {
+                listening = false;
+                status.setText("didn't catch that — press speak");
+            }
+        });
+        recognizer.startListening(new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+            .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getPackageName()));
+    }
+
+    private static String first(Bundle r) {
+        ArrayList<String> l = r == null ? null : r.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+        return l == null || l.isEmpty() ? null : l.get(0);
+    }
+
+    private void stopListening() {
+        if (recognizer != null) { try { recognizer.cancel(); recognizer.destroy(); } catch (Exception ignored) {} recognizer = null; }
+        listening = false;
+    }
+
+    private void hideKeyboard() {
+        InputMethodManager imm = getSystemService(InputMethodManager.class);
+        if (imm != null) imm.hideSoftInputFromWindow(field.getWindowToken(), 0);
+    }
+
+    @Override public boolean onKeyDown(int code, KeyEvent e) {
+        if (code == KeyEvent.KEYCODE_SOFT_RIGHT) { listen(); return true; }
+        if (code == KeyEvent.KEYCODE_SOFT_LEFT) { finish(); return true; }
+        return super.onKeyDown(code, e);
+    }
+
+    @Override protected void onPause() { super.onPause(); stopListening(); }
+    @Override protected void onDestroy() { stopListening(); net.shutdownNow(); super.onDestroy(); }
+}
