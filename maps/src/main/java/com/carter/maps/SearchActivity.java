@@ -137,6 +137,10 @@ public class SearchActivity extends Activity {
         savedRow(Place.HOME, "⌂");
         savedRow(Place.WORK, "▣");
         row("🎤", "speak a place", "hold * or the right key and talk", this::listen);
+        // Saved trips open their stored route and map, so they work with no signal.
+        List<Trip> trips = Trip.list(this);
+        if (!trips.isEmpty()) section("saved trips");
+        for (Trip t : trips) row("★", t.dest.name, Fmt.eta(t.time) + " · " + Fmt.miles(t.length) + " · saved route", () -> chooseTrip(t));
         List<Place> rec = Place.recents(this);
         if (!rec.isEmpty()) section("recent");
         for (Place p : rec) row(null, p.name, detail(p), () -> choose(p));
@@ -234,6 +238,12 @@ public class SearchActivity extends Activity {
             return;
         }
         setResult(RESULT_OK, p.into(new Intent()));
+        finish();
+    }
+
+    private void chooseTrip(Trip t) {
+        if (picking != null) { choose(t.dest); return; } // setting home/work: use the trip's destination
+        setResult(RESULT_OK, new Intent().putExtra("trip", t.id));
         finish();
     }
 

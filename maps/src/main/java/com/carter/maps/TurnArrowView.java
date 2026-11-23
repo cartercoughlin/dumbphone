@@ -86,7 +86,10 @@ public class TurnArrowView extends View {
             p.moveTo(x1, bottom);
             p.lineTo(x1, top + r);
             RectF arc = new RectF(Math.min(x1, x2), top, Math.max(x1, x2), top + 2 * r);
-            p.arcTo(arc, 180, dir * 180, false);
+            // Over the top from x1 to x2: a right U-turn starts at the arc's left point (180°) and sweeps
+            // clockwise; a left one starts at its right point (0°) and sweeps counter-clockwise. Starting a
+            // left U-turn at 180° drew the bottom half instead (a cup with a line across it).
+            p.arcTo(arc, dir > 0 ? 180 : 0, dir * 180, false);
             p.lineTo(x2, h * 0.62f);
             c.drawPath(p, stroke);
             drawHead(c, x2, h * 0.70f, 180, s);

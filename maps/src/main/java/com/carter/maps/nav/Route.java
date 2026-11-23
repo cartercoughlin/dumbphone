@@ -23,9 +23,10 @@ public final class Route {
     public final double[] lat, lon, cum; // cum[i] = metres from start to point i
     public final List<Maneuver> maneuvers;
     public final double length, time;    // metres, seconds
+    public final String json;            // the Valhalla response this was parsed from (kept so a trip can be saved)
 
-    private Route(double[] lat, double[] lon, List<Maneuver> m, double time) {
-        this.lat = lat; this.lon = lon; this.maneuvers = m; this.time = time;
+    private Route(double[] lat, double[] lon, List<Maneuver> m, double time, String json) {
+        this.lat = lat; this.lon = lon; this.maneuvers = m; this.time = time; this.json = json;
         cum = new double[lat.length];
         for (int i = 1; i < lat.length; i++) cum[i] = cum[i - 1] + Geo.dist(lat[i - 1], lon[i - 1], lat[i], lon[i]);
         length = cum.length == 0 ? 0 : cum[cum.length - 1];
@@ -69,7 +70,7 @@ public final class Route {
         }
         double[] la = new double[pts.size()], lo = new double[pts.size()];
         for (int i = 0; i < la.length; i++) { la[i] = pts.get(i)[0]; lo[i] = pts.get(i)[1]; }
-        return new Route(la, lo, man, trip.getJSONObject("summary").optDouble("time", 0));
+        return new Route(la, lo, man, trip.getJSONObject("summary").optDouble("time", 0), json);
     }
 
     /** Google polyline algorithm, precision 6 (Valhalla). */
