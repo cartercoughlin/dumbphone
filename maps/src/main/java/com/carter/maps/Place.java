@@ -31,30 +31,50 @@ public final class Place {
     // ---- recents
     private static SharedPreferences prefs(Context c) { return c.getSharedPreferences("places", Context.MODE_PRIVATE); }
 
+    // ---- saved places ("home", "work") and recents
+    public static final String HOME = "home", WORK = "work";
+    private static final int RECENT_MAX = 5;
+
+    private JSONObject json() throws Exception {
+        return new JSONObject().put("n", name).put("d", detail).put("a", lat).put("o", lon);
+    }
+
+    private static Place fromJson(JSONObject o) throws Exception {
+        return new Place(o.getString("n"), o.optString("d"), o.getDouble("a"), o.getDouble("o"));
+    }
+
+    private boolean samePlace(Place o) { return o != null && Math.abs(o.lat - lat) < 1e-4 && Math.abs(o.lon - lon) < 1e-4; }
+
+    /** Saved home or work place, or null if not set. */
+    public static Place saved(Context c, String slot) {
+        try {
+            String s = prefs(c).getString(slot, null);
+            return s == null ? null : fromJson(new JSONObject(s));
+        } catch (Exception e) { return null; }
+    }
+
+    public static void save(Context c, String slot, Place p) {
+        try { prefs(c).edit().putString(slot, p.json().toString()).apply(); } catch (Exception ignored) {}
+    }
+
+    /** The last places you actually drove to, newest first. */
     public static List<Place> recents(Context c) {
         List<Place> out = new ArrayList<>();
         try {
             JSONArray a = new JSONArray(prefs(c).getString("recents", "[]"));
-            for (int i = 0; i < a.length(); i++) {
-                JSONObject o = a.getJSONObject(i);
-                out.add(new Place(o.getString("n"), o.optString("d"), o.getDouble("a"), o.getDouble("o")));
-            }
+            for (int i = 0; i < a.length() && out.size() < RECENT_MAX; i++) out.add(fromJson(a.getJSONObject(i)));
         } catch (Exception ignored) {}
         return out;
     }
 
+    /** Called when real navigation starts. Home and work already have their own rows, so they're skipped. */
     public static void remember(Context c, Place p) {
+        if (p.samePlace(saved(c, HOME)) || p.samePlace(saved(c, WORK))) return;
         List<Place> list = recents(c);
-        for (int i = list.size() - 1; i >= 0; i--)
-            if (list.get(i).name.equals(p.name) && Math.abs(list.get(i).lat - p.lat) < 1e-4) list.remove(i);
+        for (int i = list.size() - 1; i >= 0; i--) if (list.get(i).samePlace(p)) list.remove(i);
         list.add(0, p);
         JSONArray a = new JSONArray();
-        try {
-            for (int i = 0; i < Math.min(8, list.size()); i++) {
-                Place x = list.get(i);
-                a.put(new JSONObject().put("n", x.name).put("d", x.detail).put("a", x.lat).put("o", x.lon));
-            }
-        } catch (Exception ignored) {}
+        try { for (int i = 0; i < Math.min(RECENT_MAX, list.size()); i++) a.put(list.get(i).json()); } catch (Exception ignored) {}
         prefs(c).edit().putString("recents", a.toString()).apply();
     }
 }

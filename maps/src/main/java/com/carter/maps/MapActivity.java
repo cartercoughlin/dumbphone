@@ -339,7 +339,7 @@ public class MapActivity extends Activity implements NavService.Listener, Locati
         super.onActivityResult(req, res, data);
         if (req == REQ_SEARCH && res == RESULT_OK) {
             Place p = Place.from(data);
-            if (p != null) { Place.remember(this, p); enterPreview(p); }
+            if (p != null) enterPreview(p);
         }
     }
 
@@ -397,6 +397,7 @@ public class MapActivity extends Activity implements NavService.Listener, Locati
         if (previewRoute == null || dest == null) return;
         NavService.pendingRoute = previewRoute;
         NavService.pendingDest = dest;
+        if (!sim) Place.remember(this, dest); // recents are places you've driven to, not browsed or demoed
         startForegroundService(new Intent(this, NavService.class).putExtra(NavService.EXTRA_SIM, sim));
         enterDrive();
     }

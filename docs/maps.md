@@ -26,6 +26,14 @@ Guidance keeps running with the flip closed: it runs in a foreground service wit
 
 Photon, Valhalla and OpenFreeMap are community-run public servers. Usage here is light: one route request per trip and per reroute, and searches only after you pause typing.
 
+## Home, work and recent places
+
+The search screen opens with **home** and **work** at the top, so either one is a single press away. Saying "home", "take me home" or "go to work" when searching by voice goes straight there. Typed searches never jump, so typing "home depot" isn't cut off.
+
+- **Setting them:** choose **set home** (or **set work**), search for the address, and select it. That saves it instead of starting a trip. To change one later, use **change home** or **change work** at the bottom of the search screen.
+- **Recent:** the last 5 places you *started driving to*. Simulated demo drives and places you only looked at don't count. Home and work don't take up recent slots.
+- Everything is stored in the `places` SharedPreferences: keys `home`, `work` and `recents`, each as JSON `{n, d, a, o}` (name, detail, lat, lon).
+
 ## Search
 
 Push-to-talk works the way voice typing does elsewhere on the phone. Hold `*` on the map, or hold the right soft key, and speak. Releasing the right soft key in search ends the recording. A quick tap listens until you stop talking.
@@ -35,6 +43,7 @@ Why three services: OpenStreetMap (Photon) is free but has gaps that matter here
 - **House numbers:** for a real residential address, Photon returned only the street. The Census geocoder matched the house. A query that starts with a house number goes to Census first.
 - **Small businesses:** "Auto Shop of the Carolinas" and "Franks Beer Shop" aren't in OpenStreetMap at all. Chains (Starbucks, Target, CVS) are. Google Places covers the gap.
 - **Spoken numbers:** the recognizer writes "four thousand five hundred eight oak drive". `net/SpokenQuery` turns the leading house number into digits, and handles "forty five oh eight" and "four five oh eight" too. It's unit-tested in `SpokenQueryTest`.
+- **Duplicates:** when Census matches a house, Google isn't asked. Google returned the same street address again, so every address used to show twice, and skipping it also saves a Places call.
 - **503s:** Photon sometimes answers "Service Temporarily Unavailable" after a burst of queries. It is retried once.
 
 ### Google Places key
@@ -57,6 +66,8 @@ Map tiles are nearly all the data used: a route request is about 5 KB and a sear
 - While driving tilted, tiles toward the horizon use coarser detail (`setTileLod*`).
 - **On Wi-Fi**, the app quietly saves the map for about 25 km around you (up to 4 areas) and along any route you preview (last 3 routes). Driving in those areas then reads tiles from storage.
 - Viewed tiles are kept in a 200 MB cache.
+
+- Setting **home** or **work** on Wi-Fi also saves the map around it, so regular trips mostly read the map from storage.
 
 Tip: preview a trip on Wi-Fi before leaving, and most of that drive needs no map data.
 
@@ -88,12 +99,14 @@ brew install openjdk@21
 export JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home
 printf 'sdk.dir=%s\n' "$HOME/Library/Android/sdk" > local.properties   # once; add placesApiKey= here too
 ./gradlew :maps:testDebugUnitTest      # navigation + spoken-address tests (includes a simulated drive)
-./gradlew :maps:assembleDebug
-adb install -r maps/build/outputs/apk/debug/maps-debug.apk
+./gradlew :maps:assembleRelease      # install this one: minified with R8
+adb install -r maps/build/outputs/apk/release/maps-release.apk
 adb shell pm grant com.carter.maps android.permission.ACCESS_FINE_LOCATION
 adb shell pm grant com.carter.maps android.permission.RECORD_AUDIO
 ```
 
 Gradle signs with `~/.android/debug.keystore`. If that file is lost (for example, a cleaned Mac), the next build can't update the installed app; you have to uninstall first, which deletes recents and saved map areas. Back that file up.
+
+**Install the release build on the phone.** R8 strips unused code: the APK goes from 12 to 9 MB, and memory with the map open (`adb shell dumpsys meminfo com.carter.maps`, measured 2026-11-23) drops from 80 to 63 MB total PSS. That's 21 MB of code instead of 34, and a 2.7 MB Java heap instead of 8.7. The phone has about 900 MB of RAM. The release build is signed with the same debug key, so it installs over a debug build.
 
 The APK ships only `armeabi-v7a` native code (the T408DL is 32-bit), about 12 MB.

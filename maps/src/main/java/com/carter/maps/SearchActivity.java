@@ -48,6 +48,7 @@ public class SearchActivity extends Activity {
     private boolean listening;
     private int searchSeq;
     private volatile String hereState; // looked up once, on the first address search
+    private String picking; // Place.HOME / Place.WORK while choosing that saved place, else null
     private static final long HOLD_MS = 400;
     private long talkKeyDownAt; // event time of the * / speak press that started listening; 0 = none
 
@@ -129,11 +130,32 @@ public class SearchActivity extends Activity {
     // ---------------------------------------------------------------- results
     private void showRecents() {
         list.removeAllViews();
+        savedRow(Place.HOME, "⌂");
+        savedRow(Place.WORK, "▣");
         row("🎤", "speak a place", "hold * or the right key and talk", this::listen);
         List<Place> rec = Place.recents(this);
-        if (!rec.isEmpty()) section("recents");
+        if (!rec.isEmpty()) section("recent");
         for (Place p : rec) row(null, p.name, detail(p), () -> choose(p));
-        status.setText("");
+        // Changing a saved place lives at the bottom so the top rows stay one press to drive.
+        boolean hasHome = Place.saved(this, Place.HOME) != null, hasWork = Place.saved(this, Place.WORK) != null;
+        if (hasHome || hasWork) section("saved places");
+        if (hasHome) row("✎", "change home", null, () -> startPicking(Place.HOME));
+        if (hasWork) row("✎", "change work", null, () -> startPicking(Place.WORK));
+        status.setText(picking != null ? "search for your " + picking + ", then select it" : "");
+    }
+
+    /** Home/work row: one press to go there, or "set home" when it isn't saved yet. */
+    private void savedRow(String slot, String glyph) {
+        Place p = Place.saved(this, slot);
+        if (p == null) row(glyph, "set " + slot, "search for it, then select it", () -> startPicking(slot));
+        else row(glyph, slot, detail(p), () -> choose(p));
+    }
+
+    private void startPicking(String slot) {
+        picking = slot;
+        field.setText("");
+        showRecents();
+        field.requestFocus();
     }
 
     private void search(String q) {
@@ -154,8 +176,10 @@ public class SearchActivity extends Activity {
             }
             // Google Places when a key is built in (far better for local businesses), else Photon.
             // Photon is also the fallback if Google fails, so a bad key or quota still finds something.
-            boolean found = false;
-            if (!BuildConfig.PLACES_API_KEY.isEmpty()) {
+            // A Census match is the house itself; Google returns the same address again (it listed
+            // every street address twice), so skip it — that also saves a Places call and its data.
+            boolean found = !res.isEmpty();
+            if (!found && !BuildConfig.PLACES_API_KEY.isEmpty()) {
                 try {
                     List<Place> g = GooglePlaces.search(BuildConfig.PLACES_API_KEY, query, hereLat, hereLon);
                     res.addAll(g);
@@ -194,6 +218,17 @@ public class SearchActivity extends Activity {
     }
 
     private void choose(Place p) {
+        if (picking != null) {
+            // Saving home/work: the selected result is stored, not navigated to.
+            Place.save(this, picking, new Place(p.name, p.detail, p.lat, p.lon));
+            Offline.ensureArea(this, p.lat, p.lon); // on Wi-Fi, keep the map around home/work on the phone
+            String slot = picking;
+            picking = null;
+            field.setText("");
+            showRecents();
+            status.setText(slot + " saved");
+            return;
+        }
         setResult(RESULT_OK, p.into(new Intent()));
         finish();
     }
@@ -266,6 +301,16 @@ public class SearchActivity extends Activity {
                 listening = false;
                 String s = first(r);
                 if (s == null || s.trim().isEmpty()) { status.setText("didn't catch that — press speak"); return; }
+                // Spoken "home", "take me home", "go to work": straight to the saved place. Voice only,
+                // so typing "home depot" isn't hijacked by the search-as-you-type pause.
+                java.util.regex.Matcher m = java.util.regex.Pattern
+                    .compile("(?i)^(?:take me |go |drive |head |navigate )?(?:to )?(home|work)$").matcher(s.trim());
+                if (m.matches() && picking == null) {
+                    String slot = m.group(1).toLowerCase(Locale.US);
+                    Place saved = Place.saved(SearchActivity.this, slot);
+                    if (saved != null) choose(saved); else startPicking(slot);
+                    return;
+                }
                 field.setText(s);
                 field.clearFocus();
                 search(s);
