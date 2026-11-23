@@ -14,6 +14,12 @@ android {
         versionName '1.0'
         // The T408DL is 32-bit only; shipping one ABI keeps MapLibre's native code small.
         ndk { abiFilters 'armeabi-v7a' }
+        // Google Places key for business search, from the git-ignored local.properties
+        // (placesApiKey=...). Empty means search uses only the free Census + Photon services.
+        def localProps = new Properties()
+        def localFile = rootProject.file('local.properties')
+        if (localFile.exists()) localFile.withInputStream { localProps.load(it) }
+        buildConfigField 'String', 'PLACES_API_KEY', "\"${localProps.getProperty('placesApiKey', '')}\""
     }
 
     compileOptions {

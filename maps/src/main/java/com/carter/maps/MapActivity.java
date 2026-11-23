@@ -62,6 +62,9 @@ public class MapActivity extends Activity implements NavService.Listener, Locati
     private enum Mode { BROWSE, PREVIEW, DRIVE }
 
     private Mode mode = Mode.BROWSE;
+    private static final long STAR_HOLD_MS = 400;
+    private boolean starTap; // * is down and hasn't been held long enough to count as a hold
+    private final Runnable starHold = () -> { starTap = false; openSearch(true); };
     private MapView mapView;
     private MapLibreMap map;
     private Style style;
@@ -492,9 +495,28 @@ public class MapActivity extends Activity implements NavService.Listener, Locati
 
     // ================================================================ keys
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
-        if (e.getAction() != KeyEvent.ACTION_DOWN) return super.dispatchKeyEvent(e);
         if (map == null) return super.dispatchKeyEvent(e);
         int k = e.getKeyCode();
+        // On the map, tap * zooms out (on release) and hold * opens voice search, matching the
+        // phone's hold-* voice typing everywhere else.
+        // A timer decides tap vs hold because this phone doesn't deliver * auto-repeats to the app
+        // (an injected long-press arrived as just down + up when tested on the T408DL).
+        if (k == KeyEvent.KEYCODE_STAR && mode == Mode.BROWSE) {
+            if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
+                starTap = true;
+                main.removeCallbacks(starHold);
+                main.postDelayed(starHold, STAR_HOLD_MS);
+            } else if (e.getAction() == KeyEvent.ACTION_UP && starTap) {
+                starTap = false;
+                main.removeCallbacks(starHold);
+                zoom(k);
+            }
+            return true;
+        }
+        if (e.getAction() != KeyEvent.ACTION_DOWN) return super.dispatchKeyEvent(e);
+        // Holding a key auto-repeats ACTION_DOWN. A held speak key opened a new voice search per
+        // repeat, each grabbing the mic, which made it flicker in and out.
+        if ((k == KeyEvent.KEYCODE_SOFT_LEFT || k == KeyEvent.KEYCODE_SOFT_RIGHT) && e.getRepeatCount() > 0) return true;
         boolean ok = k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER;
         switch (mode) {
             case BROWSE:

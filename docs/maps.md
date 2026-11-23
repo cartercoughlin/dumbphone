@@ -6,8 +6,8 @@ The app in `maps/` (package `com.carter.maps`) is turn-by-turn driving navigatio
 
 | Screen | Left soft key | OK | Right soft key | Other keys |
 | --- | --- | --- | --- | --- |
-| Map | search (type) | recentre on you | search (speak) | D-pad pans; `*`/`1` zoom out, `#`/`3` zoom in |
-| Search | back | choose result | speak | type with T9 |
+| Map | search (type) | recentre on you | search (speak) | **hold `*`** to search by voice; tap `*` or `1` zooms out, `#`/`3` zoom in; D-pad pans |
+| Search | back | choose result | speak (hold to talk) | type with T9; hold `*` in the text field for the keyboard's voice typing |
 | Route preview | back | **go** | demo (simulated drive) | D-pad pans, zoom keys |
 | Driving | mute / unmute | overview ↔ follow | end | Back leaves navigation running in the background |
 
@@ -19,11 +19,35 @@ Guidance keeps running with the flip closed: it runs in a foreground service wit
 | --- | --- |
 | Map tiles | [OpenFreeMap](https://openfreemap.org) vector tiles (OpenMapTiles schema) |
 | Directions | FOSSGIS [Valhalla](https://valhalla1.openstreetmap.de) (`costing=auto`, miles, spoken-style instructions) |
-| Search | komoot [Photon](https://photon.komoot.io), biased to your location |
+| Search: street addresses | [US Census geocoder](https://geocoding.geo.census.gov) (free, no key), with your state appended from a Photon reverse lookup |
+| Search: businesses and places | [Google Places API (New) Text Search](https://developers.google.com/maps/documentation/places/web-service/text-search) when a key is built in; otherwise komoot [Photon](https://photon.komoot.io), biased to your location. Photon is also the fallback if Google fails. |
 | Voice input | the phone's on-device recognizer (`com.offlineinc.voicetotext`) |
 | Voice output | Android TextToSpeech on the navigation-guidance audio stream (plays over Bluetooth and briefly ducks music) |
 
-These are community-run public servers. Usage here is light: one route request per trip and per reroute, and searches only after you pause typing.
+Photon, Valhalla and OpenFreeMap are community-run public servers. Usage here is light: one route request per trip and per reroute, and searches only after you pause typing.
+
+## Search
+
+Push-to-talk works the way voice typing does elsewhere on the phone. Hold `*` on the map, or hold the right soft key, and speak. Releasing the right soft key in search ends the recording. A quick tap listens until you stop talking.
+
+Why three services: OpenStreetMap (Photon) is free but has gaps that matter here. Checked on 2026-11-23 near Charlotte:
+
+- **House numbers:** for a real residential address, Photon returned only the street. The Census geocoder matched the house. A query that starts with a house number goes to Census first.
+- **Small businesses:** "Auto Shop of the Carolinas" and "Franks Beer Shop" aren't in OpenStreetMap at all. Chains (Starbucks, Target, CVS) are. Google Places covers the gap.
+- **Spoken numbers:** the recognizer writes "four thousand five hundred eight oak drive". `net/SpokenQuery` turns the leading house number into digits, and handles "forty five oh eight" and "four five oh eight" too. It's unit-tested in `SpokenQueryTest`.
+- **503s:** Photon sometimes answers "Service Temporarily Unavailable" after a burst of queries. It is retried once.
+
+### Google Places key
+
+1. In [Google Cloud console](https://console.cloud.google.com), create a project, enable billing, and enable **Places API (New)**.
+2. Create an API key and restrict it to **Places API (New)**. The key is compiled into the APK, so restrict it.
+3. Add it to the repo-root `local.properties`, which git ignores:
+   ```
+   placesApiKey=AIza...
+   ```
+4. Rebuild and install. Each search asks only for name, address and location (`X-Goog-FieldMask`), which keeps calls in the Text Search Pro tier. Personal use should stay inside Google's monthly free allowance; set a budget alert in Cloud billing to be sure.
+
+Without a key, search still works using Census and Photon only.
 
 ## Data use
 
@@ -50,6 +74,11 @@ The phone came with SVOX Pico, which sounds poor. [RHVoice](https://f-droid.org/
 
 Prompt timing: an early warning ("In half a mile, turn right onto Bay Street") at about 400 m in town, 650 m above 25 mph, and 1 mile at highway speed; the turn itself about 7 seconds before (at least 60 m); and a "Continue for…" line after turns that are followed by a long stretch.
 
+## Known pitfalls
+
+- **Holding a key repeats it.** Android sends repeated key-down events while a key is held. An early build opened a new voice search for every repeat of the held *speak* key, and each one grabbed the mic, so it flickered in and out. Soft-key repeats are now ignored.
+- **This phone doesn't pass `*` repeats to apps.** An injected long-press of `*` arrived as just down + up. So tap-vs-hold on the map is decided with a 400 ms timer, not by waiting for a repeat.
+
 ## Building
 
 This module uses Gradle (MapLibre comes from Maven Central). AGP 8.6 needs JDK 17–21, not Android Studio's bundled JDK 25:
@@ -57,11 +86,14 @@ This module uses Gradle (MapLibre comes from Maven Central). AGP 8.6 needs JDK 1
 ```sh
 brew install openjdk@21
 export JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home
-./gradlew :maps:testDebugUnitTest      # navigation tests (includes a simulated drive)
+printf 'sdk.dir=%s\n' "$HOME/Library/Android/sdk" > local.properties   # once; add placesApiKey= here too
+./gradlew :maps:testDebugUnitTest      # navigation + spoken-address tests (includes a simulated drive)
 ./gradlew :maps:assembleDebug
 adb install -r maps/build/outputs/apk/debug/maps-debug.apk
 adb shell pm grant com.carter.maps android.permission.ACCESS_FINE_LOCATION
 adb shell pm grant com.carter.maps android.permission.RECORD_AUDIO
 ```
+
+Gradle signs with `~/.android/debug.keystore`. If that file is lost (for example, a cleaned Mac), the next build can't update the installed app; you have to uninstall first, which deletes recents and saved map areas. Back that file up.
 
 The APK ships only `armeabi-v7a` native code (the T408DL is 32-bit), about 12 MB.

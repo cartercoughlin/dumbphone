@@ -25,7 +25,10 @@ import android.widget.TextView;
 
 import com.carter.maps.nav.Geo;
 import com.carter.maps.nav.Speech;
+import com.carter.maps.net.Census;
+import com.carter.maps.net.GooglePlaces;
 import com.carter.maps.net.Photon;
+import com.carter.maps.net.SpokenQuery;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -44,6 +47,9 @@ public class SearchActivity extends Activity {
     private SpeechRecognizer recognizer;
     private boolean listening;
     private int searchSeq;
+    private volatile String hereState; // looked up once, on the first address search
+    private static final long HOLD_MS = 400;
+    private long talkKeyDownAt; // event time of the * / speak press that started listening; 0 = none
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -123,7 +129,7 @@ public class SearchActivity extends Activity {
     // ---------------------------------------------------------------- results
     private void showRecents() {
         list.removeAllViews();
-        row("🎤", "speak a place", "press the right key and talk", this::listen);
+        row("🎤", "speak a place", "hold * or the right key and talk", this::listen);
         List<Place> rec = Place.recents(this);
         if (!rec.isEmpty()) section("recents");
         for (Place p : rec) row(null, p.name, detail(p), () -> choose(p));
@@ -131,18 +137,38 @@ public class SearchActivity extends Activity {
     }
 
     private void search(String q) {
-        q = q.trim();
-        if (q.isEmpty()) return;
+        final String query = SpokenQuery.normalize(q);
+        if (query.isEmpty()) return;
         final int seq = ++searchSeq;
-        final String query = q;
         status.setText("searching…");
         net.execute(() -> {
-            try {
-                List<Place> res = Photon.search(query, hereLat, hereLon);
-                main.post(() -> { if (seq == searchSeq) showResults(query, res); });
-            } catch (Exception e) {
-                main.post(() -> { if (seq == searchSeq) status.setText("no connection — try again"); });
+            // A street address goes to the Census geocoder first: OpenStreetMap (Photon) often
+            // has the street but not the house number. Photon still runs for places and businesses.
+            List<Place> res = new ArrayList<>();
+            Exception failure = null;
+            if (SpokenQuery.looksLikeAddress(query) && !Double.isNaN(hereLat)) {
+                try {
+                    if (hereState == null) hereState = Photon.state(hereLat, hereLon);
+                    if (hereState != null) res.addAll(Census.search(query + ", " + hereState));
+                } catch (Exception e) { failure = e; }
             }
+            // Google Places when a key is built in (far better for local businesses), else Photon.
+            // Photon is also the fallback if Google fails, so a bad key or quota still finds something.
+            boolean found = false;
+            if (!BuildConfig.PLACES_API_KEY.isEmpty()) {
+                try {
+                    List<Place> g = GooglePlaces.search(BuildConfig.PLACES_API_KEY, query, hereLat, hereLon);
+                    res.addAll(g);
+                    found = true;
+                } catch (Exception e) { failure = e; android.util.Log.w("maps", "Google Places search failed", e); }
+            }
+            if (!found) try { res.addAll(Photon.search(query, hereLat, hereLon)); } catch (Exception e) { failure = e; }
+            final Exception err = failure;
+            main.post(() -> {
+                if (seq != searchSeq) return;
+                if (res.isEmpty() && err != null) status.setText("no connection — try again");
+                else showResults(query, res);
+            });
         });
     }
 
@@ -240,7 +266,6 @@ public class SearchActivity extends Activity {
                 listening = false;
                 String s = first(r);
                 if (s == null || s.trim().isEmpty()) { status.setText("didn't catch that — press speak"); return; }
-                s = s.replaceFirst("(?i)^(navigate|directions|take me|go|drive) to ", "");
                 field.setText(s);
                 field.clearFocus();
                 search(s);
@@ -273,9 +298,24 @@ public class SearchActivity extends Activity {
     }
 
     @Override public boolean onKeyDown(int code, KeyEvent e) {
-        if (code == KeyEvent.KEYCODE_SOFT_RIGHT) { listen(); return true; }
-        if (code == KeyEvent.KEYCODE_SOFT_LEFT) { finish(); return true; }
-        return super.onKeyDown(code, e);
+        // When the text field has focus the T9 keyboard sees * first and does its own hold-* voice
+        // typing into the field; the activity only gets * when a result row is focused.
+        boolean talk = code == KeyEvent.KEYCODE_SOFT_RIGHT || code == KeyEvent.KEYCODE_STAR;
+        if (!talk && code != KeyEvent.KEYCODE_SOFT_LEFT) return super.onKeyDown(code, e);
+        // Holding a key auto-repeats ACTION_DOWN; restarting the recognizer on every repeat made the mic flicker.
+        if (e.getRepeatCount() > 0) return true;
+        if (talk) { talkKeyDownAt = e.getEventTime(); listen(); } else finish();
+        return true;
+    }
+
+    // Push-to-talk: releasing a held key ends the recording; a quick tap listens until silence.
+    @Override public boolean onKeyUp(int code, KeyEvent e) {
+        if (talkKeyDownAt == 0 || (code != KeyEvent.KEYCODE_SOFT_RIGHT && code != KeyEvent.KEYCODE_STAR))
+            return super.onKeyUp(code, e);
+        boolean held = e.getEventTime() - talkKeyDownAt >= HOLD_MS;
+        talkKeyDownAt = 0;
+        if (held && listening && recognizer != null) { recognizer.stopListening(); status.setText("got it…"); }
+        return true;
     }
 
     @Override protected void onPause() { super.onPause(); stopListening(); }

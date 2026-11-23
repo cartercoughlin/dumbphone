@@ -14,14 +14,16 @@ public final class Net {
 
     public static String get(String url) throws Exception { return send(url, null); }
 
-    public static String postJson(String url, String body) throws Exception { return send(url, body); }
+    /** headers: name, value, name, value… */
+    public static String postJson(String url, String body, String... headers) throws Exception { return send(url, body, headers); }
 
-    private static String send(String url, String body) throws Exception {
+    private static String send(String url, String body, String... headers) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setConnectTimeout(10000);
         c.setReadTimeout(20000);
         c.setRequestProperty("User-Agent", UA);
         c.setRequestProperty("Accept", "application/json");
+        for (int i = 0; i + 1 < headers.length; i += 2) c.setRequestProperty(headers[i], headers[i + 1]);
         if (body != null) {
             c.setRequestMethod("POST");
             c.setDoOutput(true);
