@@ -124,4 +124,17 @@ public class NavEngineTest {
         double[] p = at(10);
         assertTrue(e.update(p[0], p[1], 13, 0).speak.isEmpty());
     }
+
+    @Test public void turnBuzzFiresOnceAtEachTurnWithItsFinalPrompt() {
+        NavEngine e = new NavEngine(route);
+        List<Integer> buzzed = new ArrayList<>();
+        long t = 0;
+        for (double d = 0; d <= route.length + 20; d += 13, t += 1000) {
+            double[] p = at(Math.min(d, route.length));
+            NavEngine.Update u = e.update(p[0], p[1], 13, t);
+            if (u.turnNow >= 0) buzzed.add(u.turnNow);
+        }
+        // Fixture turns are maneuvers 1-4; 0 is the start and 5 the arrival, which don't buzz.
+        assertEquals("each turn should buzz exactly once, in order", List.of(1, 2, 3, 4), buzzed);
+    }
 }
