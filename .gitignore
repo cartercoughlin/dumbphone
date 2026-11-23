@@ -14,3 +14,7 @@ local.properties
 /lsposed-zygisk.zip
 /microg-gms.apk
 /microg-nosigspoof.zip
+
+# Reminders build output
+/reminders/Reminders.apk
+*.idsig
