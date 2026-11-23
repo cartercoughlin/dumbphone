@@ -9,7 +9,7 @@ Open **reminders** from the launcher's **all** list.
 | Screen | Left soft key | OK | Right soft key |
 | --- | --- | --- | --- |
 | List | type a reminder | open the focused row | speak a reminder (hold to talk) |
-| Listening | cancel | done (stop and transcribe) | type instead (keeps what was heard) |
+| Listening | type instead (keeps what was heard) | done (stop and transcribe) | cancel |
 | New / edit | cancel | select | save |
 | Ringing | snooze 10 min | select | done |
 

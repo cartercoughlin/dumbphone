@@ -110,7 +110,7 @@ public class MainActivity extends Activity {
         hideKeyboard();
         stopListening();
         mode = Mode.LISTEN;
-        LinearLayout body = ui.screen("listening", null, "cancel", "done", "type");
+        LinearLayout body = ui.screen("listening", null, "type", "done", "cancel");
         body.setGravity(Gravity.CENTER_HORIZONTAL);
         ui.spacer(body, 18);
         mic = new ImageView(this);
@@ -367,7 +367,7 @@ public class MainActivity extends Activity {
         boolean star = code == KeyEvent.KEYCODE_STAR && mode != Mode.EDIT;
         boolean ok = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER;
         // While listening, * / OK mean "done talking" (the listening screen has no rows);
-        // the right key switches to typing.
+        // left switches to typing (same side as "type" on the list), right cancels.
         if (mode == Mode.LISTEN && (star || ok)) {
             if (ev.getRepeatCount() == 0) finishListening();
             return true;
@@ -383,7 +383,7 @@ public class MainActivity extends Activity {
         }
         switch (mode) {
             case LIST: newTyped(); return true;
-            case LISTEN: if (left) showList(); else typeInstead(); return true;
+            case LISTEN: if (left) typeInstead(); else showList(); return true;
             case MESSAGE: if (left) showList(); else newTyped(); return true;
             case EDIT: if (left) showList(); else save(); return true;
         }
