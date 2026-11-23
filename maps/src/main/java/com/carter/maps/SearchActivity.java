@@ -48,6 +48,7 @@ public class SearchActivity extends Activity {
     private boolean listening;
     private int searchSeq;
     private volatile String hereState; // looked up once, on the first address search
+    private boolean settingVoiceText;
     private String picking; // Place.HOME / Place.WORK while choosing that saved place, else null
     private static final long HOLD_MS = 400;
     private long talkKeyDownAt; // event time of the * / speak press that started listening; 0 = none
@@ -84,6 +85,9 @@ public class SearchActivity extends Activity {
             @Override public void onTextChanged(CharSequence s, int a, int b2, int c) {}
             @Override public void afterTextChanged(Editable s) {
                 main.removeCallbacks(debounced);
+                // Text set by voice (partials, final result) must not trigger search-as-you-type:
+                // partials searched mid-sentence and the final result searched twice.
+                if (settingVoiceText) return;
                 if (s.toString().trim().length() >= 3) main.postDelayed(debounced, 700);
                 else if (s.length() == 0) showRecents();
             }
@@ -286,19 +290,30 @@ public class SearchActivity extends Activity {
         hideKeyboard();
         stopListening();
         listening = true;
-        status.setText("listening… say a place");
-        field.setText("");
+        setVoiceText("");
+        status.setText("🎤 listening… say a place");
+        status.setTextColor(Look.BLUE);
+        heardSpeechAt = 0;
+        main.removeCallbacks(voiceTimeout);
+        main.postDelayed(voiceTimeout, VOICE_TIMEOUT_MS);
+        main.removeCallbacks(maxListen);
+        main.postDelayed(maxListen, MAX_LISTEN_MS);
         recognizer = SpeechRecognizer.createSpeechRecognizer(this);
         recognizer.setRecognitionListener(new RecognitionListener() {
             @Override public void onReadyForSpeech(Bundle p) {}
             @Override public void onBeginningOfSpeech() {}
-            @Override public void onRmsChanged(float v) {}
+            @Override public void onRmsChanged(float db) {
+                if (heardSpeechAt < 0) return; // already finishing
+                long now = android.os.SystemClock.uptimeMillis();
+                if (db > SPEECH_DB) { heardSpeechAt = now; lastLoudAt = now; }
+                else if (heardSpeechAt > 0 && now - lastLoudAt > SILENCE_MS) finishListening();
+            }
             @Override public void onBufferReceived(byte[] bytes) {}
-            @Override public void onEndOfSpeech() { status.setText("got it…"); }
+            @Override public void onEndOfSpeech() { status.setText("got it… working it out"); }
             @Override public void onEvent(int t, Bundle p) {}
-            @Override public void onPartialResults(Bundle r) { String s = first(r); if (s != null) field.setText(s); }
+            @Override public void onPartialResults(Bundle r) { String s = first(r); if (s != null) setVoiceText(s); }
             @Override public void onResults(Bundle r) {
-                listening = false;
+                voiceDone();
                 String s = first(r);
                 if (s == null || s.trim().isEmpty()) { status.setText("didn't catch that — press speak"); return; }
                 // Spoken "home", "take me home", "go to work": straight to the saved place. Voice only,
@@ -311,12 +326,12 @@ public class SearchActivity extends Activity {
                     if (saved != null) choose(saved); else startPicking(slot);
                     return;
                 }
-                field.setText(s);
+                setVoiceText(s);
                 field.clearFocus();
                 search(s);
             }
             @Override public void onError(int e) {
-                listening = false;
+                voiceDone();
                 status.setText("didn't catch that — press speak");
             }
         });
@@ -332,7 +347,49 @@ public class SearchActivity extends Activity {
         return l == null || l.isEmpty() ? null : l.get(0);
     }
 
+    private void setVoiceText(String t) {
+        settingVoiceText = true;
+        field.setText(t);
+        settingVoiceText = false;
+    }
+
+    // The phone's recognizer doesn't end the recording on its own: tapped "speak" recorded for 17 s
+    // with "Starbucks" said aloud and never returned (logcat, 2026-11-23). TT9's hold-* works only
+    // because it calls stopListening() on release. So we end it: after a pause in speech (if the
+    // service reports levels), at MAX_LISTEN_MS, or when you press speak / OK / * again.
+    private static final float SPEECH_DB = 3f;
+    private static final long SILENCE_MS = 1200, MAX_LISTEN_MS = 7000;
+    private long heardSpeechAt, lastLoudAt;
+    private final Runnable maxListen = this::finishListening;
+
+    private void finishListening() {
+        main.removeCallbacks(maxListen);
+        if (!listening || recognizer == null || heardSpeechAt < 0) return;
+        heardSpeechAt = -1; // once per session
+        recognizer.stopListening();
+        status.setText("got it… working it out");
+    }
+
+    private void voiceDone() {
+        main.removeCallbacks(maxListen);
+        listening = false;
+        main.removeCallbacks(voiceTimeout);
+        status.setTextColor(Look.DIM);
+    }
+
+    // The phone's recognizer (com.offlineinc.voicetotext, Whisper) can crash without telling us:
+    // fed only silence it segfaulted after ~22 s (logcat, 2026-11-23) and no callback arrived,
+    // leaving search stuck on "listening". Give up after this long and offer a retry.
+    private static final long VOICE_TIMEOUT_MS = 30000;
+    private final Runnable voiceTimeout = () -> {
+        stopListening();
+        status.setTextColor(Look.DIM);
+        status.setText("voice didn't answer — press speak to try again");
+    };
+
     private void stopListening() {
+        main.removeCallbacks(voiceTimeout);
+        main.removeCallbacks(maxListen);
         if (recognizer != null) { try { recognizer.cancel(); recognizer.destroy(); } catch (Exception ignored) {} recognizer = null; }
         listening = false;
     }
@@ -342,6 +399,16 @@ public class SearchActivity extends Activity {
         if (imm != null) imm.hideSoftInputFromWindow(field.getWindowToken(), 0);
     }
 
+    // While listening, OK means "done talking"; without this it would also open the focused row.
+    @Override public boolean dispatchKeyEvent(KeyEvent e) {
+        int k = e.getKeyCode();
+        if (listening && (k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER)) {
+            if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) finishListening();
+            return true;
+        }
+        return super.dispatchKeyEvent(e);
+    }
+
     @Override public boolean onKeyDown(int code, KeyEvent e) {
         // When the text field has focus the T9 keyboard sees * first and does its own hold-* voice
         // typing into the field; the activity only gets * when a result row is focused.
@@ -349,6 +416,7 @@ public class SearchActivity extends Activity {
         if (!talk && code != KeyEvent.KEYCODE_SOFT_LEFT) return super.onKeyDown(code, e);
         // Holding a key auto-repeats ACTION_DOWN; restarting the recognizer on every repeat made the mic flicker.
         if (e.getRepeatCount() > 0) return true;
+        if (talk && listening) { finishListening(); return true; } // second press = done talking
         if (talk) { talkKeyDownAt = e.getEventTime(); listen(); } else finish();
         return true;
     }
@@ -359,7 +427,7 @@ public class SearchActivity extends Activity {
             return super.onKeyUp(code, e);
         boolean held = e.getEventTime() - talkKeyDownAt >= HOLD_MS;
         talkKeyDownAt = 0;
-        if (held && listening && recognizer != null) { recognizer.stopListening(); status.setText("got it…"); }
+        if (held) finishListening();
         return true;
     }
 

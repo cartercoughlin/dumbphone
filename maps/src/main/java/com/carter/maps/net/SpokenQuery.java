@@ -20,7 +20,8 @@ public final class SpokenQuery {
 
     /** "navigate to forty five oh eight main street" -> "4508 main street". Only the leading house number is converted. */
     public static String normalize(String q) {
-        String s = q.trim().replaceFirst("(?i)^(navigate|directions|take me|go|drive) to ", "");
+        // Whisper ends every transcript with punctuation ("Starbox."), which address matching chokes on.
+        String s = q.trim().replaceAll("[.!?,]+$", "").replaceFirst("(?i)^(navigate|directions|take me|go|drive) to ", "");
         String[] w = s.split("\\s+");
         int end = 0;
         while (end < w.length && isNumberWord(w[end].toLowerCase(Locale.US), end > 0)) end++;

@@ -27,6 +27,8 @@ public class SpokenQueryTest {
         // "oh" only counts inside a number, so a name starting with it is untouched
         assertEquals("oh my bagel", SpokenQuery.normalize("oh my bagel"));
         assertEquals("starbucks", SpokenQuery.normalize("navigate to starbucks"));
+        assertEquals("Starbox", SpokenQuery.normalize("Starbox."));
+        assertEquals("4508 oak drive", SpokenQuery.normalize("four thousand five hundred eight oak drive."));
     }
 
     @Test public void looks_like_address_needs_a_leading_house_number() {

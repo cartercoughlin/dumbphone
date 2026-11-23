@@ -36,7 +36,9 @@ The search screen opens with **home** and **work** at the top, so either one is 
 
 ## Search
 
-Push-to-talk works the way voice typing does elsewhere on the phone. Hold `*` on the map, or hold the right soft key, and speak. Releasing the right soft key in search ends the recording. A quick tap listens until you stop talking.
+**Voice:** press **speak** (or hold `*` on the map) and say a place. The recording ends when you press **speak**, OK or `*` again, when you let go of a held key, or after 7 seconds at most. Then the phone transcribes it, which takes about 2–3 seconds, and the search runs.
+
+Why the app ends the recording itself: the phone's recognizer (`com.offlineinc.voicetotext`, on-device Whisper) doesn't detect the end of speech. Tested 2026-11-23, a tapped **speak** recorded for 17 s with "Starbucks" said aloud and never returned anything. TT9's hold-`*` works only because it stops the recording on release. Fed only silence, the recognizer also crashed after about 22 s without telling the app, so search gives up after 30 s with "voice didn't answer". Whisper ends its text with punctuation ("Starbox."), which is stripped before searching.
 
 Why three services: OpenStreetMap (Photon) is free but has gaps that matter here. Checked on 2026-11-23 near Charlotte:
 
