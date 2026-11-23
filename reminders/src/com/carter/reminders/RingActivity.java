@@ -40,7 +40,12 @@ public class RingActivity extends Activity {
         getWindow().setStatusBarColor(Ui.BG);
         id = getIntent().getIntExtra(Alarms.EXTRA_ID, -1);
         Store.Item it = Store.get(this, id);
-        if (it == null) { finish(); return; }
+        if (it == null) {
+            // Already done or deleted: tapping its notification should still land in the app.
+            startActivity(new android.content.Intent(this, MainActivity.class));
+            finish();
+            return;
+        }
 
         Ui ui = new Ui(this);
         LinearLayout body = ui.screen("reminder", Alarms.timeLabel(it.when), "snooze", "select", "done");
