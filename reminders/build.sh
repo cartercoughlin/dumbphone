@@ -3,7 +3,9 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 SDK=~/Library/Android/sdk; BT=$SDK/build-tools/36.0.0; JAR=$SDK/platforms/android-37.0/android.jar
+# Android Studio's bundled JDK if present, else Homebrew openjdk@21 (`brew install openjdk@21`).
 JDK="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
+[ -d "$JDK" ] || JDK=/opt/homebrew/opt/openjdk@21
 export JAVA_HOME="$JDK" PATH="$JDK/bin:$PATH"
 rm -rf build && mkdir -p build/classes build/res build/dex build/test
 

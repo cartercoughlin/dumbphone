@@ -86,6 +86,7 @@ public class RingActivity extends Activity {
     }
 
     @Override public boolean onKeyDown(int code, KeyEvent ev) {
+        if (ev.getRepeatCount() > 0) return true; // a held key must not snooze/dismiss more than once
         if (code == KeyEvent.KEYCODE_SOFT_LEFT) { snooze(); return true; }
         if (code == KeyEvent.KEYCODE_SOFT_RIGHT) { done(); return true; }
         return super.onKeyDown(code, ev);

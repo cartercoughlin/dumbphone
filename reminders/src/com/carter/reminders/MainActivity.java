@@ -32,6 +32,8 @@ public class MainActivity extends Activity {
     private SpeechRecognizer recognizer;
     private enum Mode { LIST, LISTEN, MESSAGE, EDIT }
     private Mode mode = Mode.LIST;
+    private static final long HOLD_MS = 400;
+    private long talkKeyDownAt; // event time of the * / speak press that started listening; 0 = none
 
     // listen state
     private TextView heard, status;
@@ -72,7 +74,7 @@ public class MainActivity extends Activity {
         List<Store.Item> items = Store.all(this);
         LinearLayout body = ui.screen("reminders", items.isEmpty() ? null : String.valueOf(items.size()), "type", "select", "speak");
 
-        View first = ui.row(body, "+", "new reminder", "press ok and speak", Ui.FG, this::startListening);
+        View first = ui.row(body, "+", "new reminder", "hold * and speak", Ui.FG, this::startListening);
 
         if (items.isEmpty()) {
             ui.spacer(body, 36);
@@ -328,14 +330,38 @@ public class MainActivity extends Activity {
     // ================================================================ keys
     @Override public boolean onKeyDown(int code, KeyEvent ev) {
         boolean left = code == KeyEvent.KEYCODE_SOFT_LEFT, right = code == KeyEvent.KEYCODE_SOFT_RIGHT;
-        if (!left && !right) return super.onKeyDown(code, ev);
+        // In the edit screen * belongs to the T9 keyboard, which has its own hold-* voice typing.
+        boolean star = code == KeyEvent.KEYCODE_STAR && mode != Mode.EDIT;
+        if (!left && !right && !star) return super.onKeyDown(code, ev);
+        // Holding a key auto-repeats ACTION_DOWN. Acting on every repeat chained
+        // speak → type → save → speak, flickering the mic and saving a pile of empty reminders.
+        if (ev.getRepeatCount() > 0) return true;
+        if (star || (right && mode == Mode.LIST)) {
+            talkKeyDownAt = ev.getEventTime();
+            startListening();
+            return true;
+        }
         switch (mode) {
-            case LIST: if (left) newTyped(); else startListening(); return true;
+            case LIST: newTyped(); return true;
             case LISTEN: if (left) showList(); else newTyped(); return true;
             case MESSAGE: if (left) showList(); else newTyped(); return true;
             case EDIT: if (left) showList(); else save(); return true;
         }
         return super.onKeyDown(code, ev);
+    }
+
+    // Push-to-talk, matching the phone's hold-* convention: releasing a held * (or speak key)
+    // ends the recording and transcribes it. A quick tap keeps listening until silence.
+    @Override public boolean onKeyUp(int code, KeyEvent ev) {
+        if (talkKeyDownAt == 0 || (code != KeyEvent.KEYCODE_STAR && code != KeyEvent.KEYCODE_SOFT_RIGHT))
+            return super.onKeyUp(code, ev);
+        boolean held = ev.getEventTime() - talkKeyDownAt >= HOLD_MS;
+        talkKeyDownAt = 0;
+        if (held && mode == Mode.LISTEN && recognizer != null) {
+            recognizer.stopListening();
+            if (status != null) status.setText("got it…");
+        }
+        return true;
     }
 
     @Override public void onBackPressed() {
