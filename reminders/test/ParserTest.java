@@ -16,6 +16,9 @@ public class ParserTest {
 
     public static void main(String[] a) {
         t("Remind me to call mom tomorrow at 5", "Call mom", "2026-11-23T17:00");
+        // Whisper output as transcribed on the phone (2026-11-23): ">>" mark, dropped "at", trailing period
+        t(">> Call Mom Tomorrow 5.", "Call mom", "2026-11-23T17:00");
+        t("[BLANK_AUDIO] water the plants friday 9", "Water the plants", "2026-11-27T09:00");
         t("remind me to call the pharmacy tomorrow at 2 p.m.", "Call the pharmacy", "2026-11-23T14:00");
         t("take out the trash tonight", "Take out the trash", "2026-11-22T20:00");
         t("remind me in 20 minutes to check the oven", "Check the oven", "2026-11-22T10:35");

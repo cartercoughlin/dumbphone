@@ -63,7 +63,9 @@ public final class Parser {
         Matcher best = null;
         while (m.find()) {
             String pre = s.substring(Math.max(0, m.start() - 12), m.start() + 1);
-            boolean hasCue = m.group(0).matches(" (at|by|around) .*") || m.group(2) != null || m.group(3) != null;
+            // Whisper often drops "at" ("Call Mom Tomorrow 5."), so a bare number right after a day word counts too.
+            boolean afterDay = pre.matches(".*(today|tomorrow|tonight|" + String.join("|", DAYS) + ") $");
+            boolean hasCue = m.group(0).matches(" (at|by|around) .*") || m.group(2) != null || m.group(3) != null || afterDay;
             if (!hasCue || pre.matches(".*(the|on|of|" + String.join("|", MONTHS) + "[a-z]*) $")) continue; // "the 5th", "dec 5"
             int h = Integer.parseInt(m.group(1));
             if (h > 23) continue;
@@ -153,6 +155,8 @@ public final class Parser {
 
     static String normalize(String in) {
         String s = in.toLowerCase(Locale.US).replace('’', '\'');
+        // Whisper transcript noise: speaker-change marks (">> call mom") and tags ("[BLANK_AUDIO]", "(music)").
+        s = s.replaceAll("\\[[^\\]]*\\]|\\([^)]*\\)", " ").replaceAll("[<>*]+", " ");
         s = s.replaceAll("\\b([ap])\\.? ?m\\b\\.?", "$1m");          // p.m. / p m -> pm
         s = s.replaceAll("o'clock|oclock", "");
         s = s.replaceAll("[,!?;\"]", " ").replaceAll("\\.(?!\\d)", " ");

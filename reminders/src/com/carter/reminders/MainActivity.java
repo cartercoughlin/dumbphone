@@ -110,7 +110,7 @@ public class MainActivity extends Activity {
         hideKeyboard();
         stopListening();
         mode = Mode.LISTEN;
-        LinearLayout body = ui.screen("listening", null, "cancel", "", "type");
+        LinearLayout body = ui.screen("listening", null, "cancel", "done", "done");
         body.setGravity(Gravity.CENTER_HORIZONTAL);
         ui.spacer(body, 18);
         mic = new ImageView(this);
@@ -162,6 +162,29 @@ public class MainActivity extends Activity {
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
             .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getPackageName()));
+        finishing = false;
+        h.postDelayed(maxListen, MAX_LISTEN_MS);
+        h.postDelayed(voiceTimeout, VOICE_TIMEOUT_MS);
+    }
+
+    // The phone's recognizer (com.offlineinc.voicetotext, on-device Whisper) never ends a recording
+    // on its own: in go!, a tapped speak recorded for 17 s with speech and returned nothing
+    // (logcat, 2026-11-23). TT9's hold-* works only because it stops on release. So the app ends
+    // it: on a second press of speak / * / OK, on releasing a held key, or after MAX_LISTEN_MS.
+    private static final long MAX_LISTEN_MS = 10000;
+    // Fed only silence, the recognizer crashed after ~22 s with no callback; don't hang forever.
+    private static final long VOICE_TIMEOUT_MS = 30000;
+    private final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+    private boolean finishing;
+    private final Runnable maxListen = this::finishListening;
+    private final Runnable voiceTimeout = () -> { if (mode == Mode.LISTEN) message("voice didn't answer", "press ok to try again"); };
+
+    private void finishListening() {
+        h.removeCallbacks(maxListen);
+        if (mode != Mode.LISTEN || recognizer == null || finishing) return;
+        finishing = true;
+        recognizer.stopListening();
+        if (status != null) status.setText("got it… working it out");
     }
 
     private static String first(Bundle r) {
@@ -170,6 +193,8 @@ public class MainActivity extends Activity {
     }
 
     private void stopListening() {
+        h.removeCallbacks(maxListen);
+        h.removeCallbacks(voiceTimeout);
         if (recognizer != null) { try { recognizer.cancel(); recognizer.destroy(); } catch (Exception ignored) {} recognizer = null; }
         mic = null; heard = null; status = null;
     }
@@ -332,6 +357,12 @@ public class MainActivity extends Activity {
         boolean left = code == KeyEvent.KEYCODE_SOFT_LEFT, right = code == KeyEvent.KEYCODE_SOFT_RIGHT;
         // In the edit screen * belongs to the T9 keyboard, which has its own hold-* voice typing.
         boolean star = code == KeyEvent.KEYCODE_STAR && mode != Mode.EDIT;
+        boolean ok = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER;
+        // While listening, speak / * / OK mean "done talking" (the listening screen has no rows).
+        if (mode == Mode.LISTEN && (star || ok || right)) {
+            if (ev.getRepeatCount() == 0) finishListening();
+            return true;
+        }
         if (!left && !right && !star) return super.onKeyDown(code, ev);
         // Holding a key auto-repeats ACTION_DOWN. Acting on every repeat chained
         // speak → type → save → speak, flickering the mic and saving a pile of empty reminders.
@@ -343,7 +374,7 @@ public class MainActivity extends Activity {
         }
         switch (mode) {
             case LIST: newTyped(); return true;
-            case LISTEN: if (left) showList(); else newTyped(); return true;
+            case LISTEN: showList(); return true; // left = cancel; right is handled above
             case MESSAGE: if (left) showList(); else newTyped(); return true;
             case EDIT: if (left) showList(); else save(); return true;
         }
@@ -357,10 +388,7 @@ public class MainActivity extends Activity {
             return super.onKeyUp(code, ev);
         boolean held = ev.getEventTime() - talkKeyDownAt >= HOLD_MS;
         talkKeyDownAt = 0;
-        if (held && mode == Mode.LISTEN && recognizer != null) {
-            recognizer.stopListening();
-            if (status != null) status.setText("got it…");
-        }
+        if (held) finishListening();
         return true;
     }
 
