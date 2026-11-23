@@ -1,6 +1,6 @@
-# Maps
+# Maps (go!)
 
-The app in `maps/` (package `com.carter.maps`) is turn-by-turn driving navigation for the flip phone, built on OpenStreetMap. It uses a soft, uncluttered map style; while driving, a car marker follows the road with the map turned to your heading, and spoken directions play over the car's Bluetooth audio.
+The app in `maps/` (package `com.carter.maps`, shown in the launcher as **go!**) is turn-by-turn driving navigation for the flip phone, built on OpenStreetMap. It uses a soft, uncluttered map style; while driving, a car marker follows the road with the map turned to your heading, and spoken directions play over the car's Bluetooth audio.
 
 ## Using it
 
