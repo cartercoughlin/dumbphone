@@ -3,6 +3,7 @@
 Experiments, utilities, and device notes for making a TCL Flip 2 work as a practical dumbphone. The repository contains a Spotify launcher proxy and an experimental Android Auto setup.
 
 - [TCL Flip 2 device and Android Auto notes](docs/tcl-flip-2.md) — setup, current status, troubleshooting, and recovery.
+- [Bridge](docs/bridge.md) — Twilio callback calling so people see your iPhone's number, in `bridge/`.
 - [Spotify launcher proxy](docs/spotify-proxy.md) — build and behavior notes for the Android app in `app/`.
 
 Android Auto is **experimental and not yet verified in a car**. The documented setup applies to a rooted Android 11 T408DL; similarly named TCL Flip models can run different software.

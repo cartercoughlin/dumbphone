@@ -14,3 +14,8 @@ local.properties
 /lsposed-zygisk.zip
 /microg-gms.apk
 /microg-nosigspoof.zip
+
+# Bridge build output
+/bridge/Bridge.apk
+/bridge/build/
+/bridge/*.idsig
