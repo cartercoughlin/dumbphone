@@ -30,20 +30,20 @@ const secret = ctx.BRIDGE_SECRET;
   assert.equal((await run({ secret, to: '5552001111' })).status, 400, 'calling yourself');
   assert.equal(created.length, 0, 'nothing dialed yet');
 
-  const ok = await run({ secret, to: '(555) 234-4567', name: 'Mom <script>' });
+  const ok = await run({ secret, to: '(555) 234-4567', name: 'Mom' });
   assert.equal(ok.status, 200); assert.deepEqual(ok.body, { ok: true, sid: 'CA1' });
   const p = created[0];
   assert.equal(p.to, '+15552001111'); assert.equal(p.from, '+15553002222');
-  const tw = JSON.parse(p.twiml);
-  assert.equal(tw[0][1].action, 'https://bridge-1234.twil.io/callback?step=connect&to=5552344567');
-  assert.deepEqual(tw[0][2][0], ['say', 'Press 1 to call Mom script.']);
-  assert.deepEqual(tw[1], ['hangup'], 'no answer → hang up');
+  assert.equal(p.url, 'https://bridge-1234.twil.io/callback?step=answer&to=5552344567');
+  assert.equal(p.machineDetection, 'Enable');
 
-  const step = { step: 'connect', to: '5552344567', AccountSid: 'AC123' };
-  const dial = (await run({ ...step, Digits: '1' })).v[0];
-  assert.equal(dial[0], 'dial'); assert.equal(dial[1].callerId, '+15553002222'); assert.deepEqual(dial[2], ['+15552344567']);
-  assert.equal((await run({ ...step, Digits: '2' })).v[0][0], 'hangup', 'wrong key');
-  assert.equal((await run({ ...step })).v[0][0], 'hangup', 'no key (voicemail)');
-  assert.equal((await run({ ...step, Digits: '1', AccountSid: 'ACother' })).v[0][0], 'hangup', 'other account');
+  const step = { step: 'answer', to: '5552344567', AccountSid: 'AC123' };
+  for (const who of ['human', 'unknown']) {
+    const dial = (await run({ ...step, AnsweredBy: who })).v[0];
+    assert.equal(dial[0], 'dial', who); assert.equal(dial[1].callerId, '+15553002222'); assert.deepEqual(dial[2], ['+15552344567']);
+  }
+  for (const who of ['machine_start', 'machine_end_beep', 'fax'])
+    assert.equal((await run({ ...step, AnsweredBy: who })).v[0][0], 'hangup', who);
+  assert.equal((await run({ ...step, AnsweredBy: 'human', AccountSid: 'ACother' })).v[0][0], 'hangup', 'other account');
   console.log('callback function tests passed');
 })().catch(e => { console.error(e); process.exit(1); });

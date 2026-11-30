@@ -2,9 +2,9 @@
 //
 // 1. The Bridge app POSTs { secret, to, name } here over HTTPS.
 // 2. This rings the flip phone from your iPhone number (a Verified Caller ID, no Twilio number needed).
-// 3. When you answer, you hear "press 1 to call <name>". Pressing 1 posts back here, and this dials
-//    the person with your iPhone as caller ID. If voicemail picks up instead, nobody presses 1, so the
-//    call just ends and the person is never dialed.
+// 3. When you answer, Twilio's answering machine detection decides whether a person or voicemail
+//    picked up, and posts the result back here. A person (or silence for 2 s) gets the call dialed
+//    with your iPhone as caller ID. Voicemail gets a hang-up, so the person is never dialed.
 //
 // Visibility: Public (the app calls it directly; the secret is the lock).
 // Environment variables (Functions > Settings > Environment Variables):
@@ -42,11 +42,13 @@ exports.handler = async function (context, event, callback) {
     return json(callback, 500, { ok: false, error: 'not configured' });
   }
 
-  // Step 3: Twilio posting back the "press 1" result, from inside the call this function created.
-  if (event.step === 'connect') {
+  // Step 3: Twilio posting back once the flip phone answered and detection finished.
+  if (event.step === 'answer') {
     const twiml = new Twilio.twiml.VoiceResponse();
     const to = ten(event.to);
-    if (event.AccountSid !== context.ACCOUNT_SID || !to || event.Digits !== '1') {
+    // human, or unknown (you answered and stayed quiet); anything starting machine_ or fax is voicemail.
+    const person = event.AnsweredBy === 'human' || event.AnsweredBy === 'unknown' || event.AnsweredBy === undefined;
+    if (event.AccountSid !== context.ACCOUNT_SID || !to || !person) {
       twiml.hangup();
       return callback(null, twiml);
     }
@@ -60,23 +62,20 @@ exports.handler = async function (context, event, callback) {
   if (!to) return json(callback, 400, { ok: false, error: 'us numbers only' });
   if ('+1' + to === DUMBPHONE_NUMBER || '+1' + to === IPHONE_NUMBER) return json(callback, 400, { ok: false, error: 'that is you' });
 
-  const name = String(event.name || '').replace(/[^\p{L}\p{N} .'-]/gu, '').slice(0, 40);
-  const spoken = name || to.split('').join(' ');
-  const action = `https://${context.DOMAIN_NAME}${context.PATH}?step=connect&to=${to}`;
-
-  const twiml = new Twilio.twiml.VoiceResponse();
-  const g = twiml.gather({ numDigits: 1, timeout: 8, action, method: 'POST' });
-  g.say(`Press 1 to call ${spoken}.`);
-  g.pause({ length: 3 });
-  g.say(`Press 1 to call ${spoken}.`);
-  twiml.hangup();
+  const url = `https://${context.DOMAIN_NAME}${context.PATH}?step=answer&to=${to}`;
 
   try {
     const call = await context.getTwilioClient().calls.create({
       to: DUMBPHONE_NUMBER,
       from: IPHONE_NUMBER,
-      twiml: twiml.toString(),
+      url,
+      method: 'POST',
       timeout: 25,
+      // Answering machine detection: wait for the verdict before fetching `url`. 2 s of silence
+      // after you pick up counts as "unknown", which is treated as you.
+      machineDetection: 'Enable',
+      machineDetectionTimeout: 10,
+      machineDetectionSilenceTimeout: 2000,
     });
     return json(callback, 200, { ok: true, sid: call.sid });
   } catch (e) {

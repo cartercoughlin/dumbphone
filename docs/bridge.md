@@ -4,11 +4,11 @@ The app in `bridge/` (package `com.carter.bridge`) places calls from the flip ph
 
 ```
 1. pick "mom" ──HTTPS──▶ Twilio Function ──calls.create──▶ rings the flip phone (from: iPhone number)
-2. you answer, hear "press 1 to call mom", press 1
+2. you answer; Twilio checks it's you and not voicemail
 3. Function ──<Dial callerId=iPhone>──▶ mom's phone shows your iPhone number
 ```
 
-The "press 1" step matters. If the flip phone is off or you miss the call, voicemail answers. Nobody presses 1, so the call ends and the person is never dialed.
+Twilio's answering machine detection (AMD) protects against voicemail. If the flip phone is off or you miss the call, your voicemail answers. AMD recognises the greeting and hangs up, so the person is never dialed. When you answer, say "hi" or just wait: about 2 seconds of silence also counts as you. AMD adds about 0.75¢ a call.
 
 ## One-time setup
 
@@ -41,13 +41,13 @@ adb shell su -c 'am force-stop com.carter.bridge; d=/data/data/com.carter.bridge
 | Calling | back | — | — |
 | Setup | cancel | select | save |
 
-Type a name with T9 to filter contacts, or type a 10-digit number. Press down to move into the list. **Recent** shows your last 8 bridge calls. After you pick someone, the phone rings within a few seconds. The incoming call shows your iPhone number. Answer, then press **1**.
+Type a name with T9 to filter contacts, or type a 10-digit number. Press down to move into the list. **Recent** shows your last 8 bridge calls. After you pick someone, the phone rings within a few seconds. The incoming call shows your iPhone number. Answer, and you'll hear it ringing them. Say "hi" or wait about 2 seconds.
 
 ## Things to know
 
 - **Cost:** both legs are outbound Twilio calls, roughly 1.4¢ a minute each. There's no monthly number fee.
 - **Data:** starting a call needs mobile data or Wi-Fi. The call itself is a normal phone call.
-- **Security:** anyone with the URL and the secret can make Twilio ring your flip phone and then dial out, but only if they can also answer your flip phone and press 1. The function refuses short codes, international numbers, and your own numbers. The "press 1" callback only dials when the request comes from your own Twilio account (`AccountSid`).
+- **Security:** anyone with the URL and the secret can make Twilio ring your flip phone and then dial out once you answer, so keep the secret private. The function refuses short codes, international numbers, and your own numbers. The answer callback only dials when the request comes from your own Twilio account (`AccountSid`).
 - **Limits:** US and Canada numbers only (NANP). Calls are capped at 4 hours.
 - **Emergency and short codes** (911, 988, 611 and so on): dial them from the normal phone app.
 

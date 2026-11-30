@@ -220,7 +220,7 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 if (id != requestId || mode != Mode.RINGING) return;
                 if (err == null) {
-                    st.setText("your phone will ring.\nanswer, then press 1.");
+                    st.setText("your phone will ring.\nanswer and it calls them.");
                     st.setTextColor(Ui.HL);
                 } else {
                     message("call didn't start", err);
@@ -245,7 +245,7 @@ public class MainActivity extends Activity {
         secretField.setText(Store.secret(this));
         body.addView(secretField, fieldLp());
 
-        TextView help = ui.text("pick someone and your phone rings from your iphone number. answer, press 1, and it calls them. they see your iphone number.", 12, Ui.DIM, Ui.MEDIUM);
+        TextView help = ui.text("pick someone and your phone rings from your iphone number. answer and it calls them. they see your iphone number.", 12, Ui.DIM, Ui.MEDIUM);
         help.setPadding(ui.dp(8), ui.dp(10), ui.dp(8), 0);
         body.addView(help);
         urlField.requestFocus();
