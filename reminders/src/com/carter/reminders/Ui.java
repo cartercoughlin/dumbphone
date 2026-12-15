@@ -37,6 +37,10 @@ final class Ui {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(BG);
         // Draw edge to edge like the launcher; reserve only the status bar and a *visible* keyboard.
+        // getInsetsController() throws (not returns null) until the decor view exists. MainActivity
+        // created it earlier via getDecorView(); RingActivity didn't, so every due reminder crashed
+        // with "Reminders keeps stopping", including when the notification was tapped.
+        a.getWindow().getDecorView();
         a.getWindow().setDecorFitsSystemWindows(false);
         a.getWindow().setNavigationBarColor(0);
         a.getWindow().setNavigationBarContrastEnforced(false);

@@ -18,6 +18,7 @@ public final class NavEngine {
         public int next = -1;                 // index into route.maneuvers of the next maneuver
         public double distToNext, remaining, etaSeconds, offDist;
         public boolean offRoute, arrived;
+        public int turnNow = -1;              // maneuver index whose right-at-the-turn prompt fires this update (for the buzz)
         public final List<String> speak = new ArrayList<>();
     }
 
@@ -116,7 +117,10 @@ public final class NavEngine {
 
         if (u.distToNext <= fin) {
             if (m.isArrival()) say(u, j + ":pre", m.pre.isEmpty() ? "You have arrived." : m.pre);
-            else say(u, j + ":pre", m.pre);
+            else {
+                if (!said.contains(j + ":pre")) u.turnNow = j; // once per turn, with its final prompt
+                say(u, j + ":pre", m.pre);
+            }
             said.add(j + ":early"); said.add((j - 1) + ":post");
         } else if (u.distToNext <= early && sincePrev > 60 && gap > fin + 150) {
             String text = m.alert.isEmpty() ? m.pre : m.alert;

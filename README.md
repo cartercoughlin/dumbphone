@@ -6,7 +6,7 @@ Everything needed to turn a **TCL Flip 2 (T408DL)** into a practical dumbphone t
 | --- | --- | --- | --- |
 | Spotify wrapper | `spotify/` | A launcher icon that opens the real Spotify app, for launchers that hide it | [spotify-proxy.md](docs/spotify-proxy.md) |
 | Reminders | `reminders/` | Say "call mom tomorrow at 5", and it rings at that time | [reminders.md](docs/reminders.md) |
-| Maps | `maps/` | OpenStreetMap turn-by-turn driving with spoken directions over Bluetooth | [maps.md](docs/maps.md) |
+| Maps (**go!**) | `maps/` | Turn-by-turn driving with spoken directions over Bluetooth, business search, live traffic, saved offline trips, and the next turn on the outside screen | [maps.md](docs/maps.md) |
 | Bridge | `bridge/` | Calls from the flip phone show your iPhone's number, through a Twilio callback | [bridge.md](docs/bridge.md) |
 
 This was built and tested on one rooted T408DL running Android 11 (240×320 screen, 32-bit `armeabi-v7a`, about 900 MB of RAM). Other TCL Flip models with similar names can run different software.
@@ -120,9 +120,25 @@ cd reminders
 cd ..
 ```
 
-Open **reminders** from the launcher's **all** list, press the right soft key, and speak. Details: [docs/reminders.md](docs/reminders.md).
+Open **reminders** from the launcher's **all** list, **hold `*`**, say something like "call mom tomorrow at 5", and let go. Details: [docs/reminders.md](docs/reminders.md).
 
-### 8. Maps
+### 8. Maps (go!)
+
+Maps works with no accounts, but two optional API keys make it much better. Get them first, because they're compiled into the app:
+
+| Key | What it adds | Where to get it | Cost |
+| --- | --- | --- | --- |
+| **Google Places** | Search for local businesses that aren't in OpenStreetMap | [Google Cloud console](https://console.cloud.google.com): new project → enable billing → enable **Places API (New)** → **APIs & Services → Credentials → Create credentials → API key**. Restrict the key to Places API (New). | Personal use fits in Google's monthly free allowance; set a budget alert |
+| **TomTom** | Live traffic in routes and arrival times | Sign up at [developer.tomtom.com](https://developer.tomtom.com); the dashboard shows your key | Free tier: 2,500 routes a day, no card |
+
+Add them to `local.properties` (git-ignored), next to `sdk.dir`:
+
+```
+placesApiKey=AIza...
+tomtom.key=...
+```
+
+Save both keys in your password manager too. Then build and install:
 
 ```sh
 # one-time: a signing key, so later builds install over earlier ones
@@ -130,16 +146,19 @@ Open **reminders** from the launcher's **all** list, press the right soft key, a
 keytool -genkeypair -keystore maps/debug.keystore -storepass android -keypass android \
   -alias maps -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Maps"
 
-./gradlew :maps:testDebugUnitTest :maps:assembleDebug
-adb install -r maps/build/outputs/apk/debug/maps-debug.apk
+./gradlew :maps:testDebugUnitTest :maps:assembleRelease    # release is smaller and uses less RAM
+adb install -r maps/build/outputs/apk/release/maps-release.apk
 adb shell pm grant com.carter.maps android.permission.ACCESS_FINE_LOCATION
 adb shell pm grant com.carter.maps android.permission.RECORD_AUDIO
+adb shell appops set com.carter.maps SYSTEM_ALERT_WINDOW allow   # next turn on the outside screen
 ```
 
-Recommended extras, both explained in [docs/maps.md](docs/maps.md):
+Then:
 
-- **A better voice:** install the sherpa-onnx Piper TTS engine and make it the default. The built-in Pico voice is hard to understand in a car.
-- **Live traffic:** add a free TomTom API key as `tomtom.key=…` in `local.properties`, then rebuild.
+- **Install a better voice:** the sherpa-onnx Piper TTS engine, set as the default. The built-in Pico voice is hard to understand in a car. See [Voice](docs/maps.md#voice).
+- **Set home and work:** open **go!**, search, and choose **set home** / **set work**. Do it on Wi-Fi so the map around them is saved for offline use.
+
+Everything else, including saved trips, offline map areas, the turn buzz and the key controls, is in [docs/maps.md](docs/maps.md).
 
 ### 9. Bridge (calls that show your iPhone number)
 

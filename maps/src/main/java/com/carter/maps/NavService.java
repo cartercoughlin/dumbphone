@@ -8,6 +8,7 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
+import android.hardware.display.DisplayManager;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
@@ -15,10 +16,12 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.view.Display;
 
 import com.carter.maps.nav.Geo;
 import com.carter.maps.nav.NavEngine;
 import com.carter.maps.nav.Route;
+import com.carter.maps.nav.Glance;
 import com.carter.maps.net.Router;
 
 import java.util.concurrent.ExecutorService;
@@ -64,6 +67,31 @@ public class NavService extends Service implements LocationListener {
     private boolean rerouting, sim, ended;
     private double simAlong;
     private int ticks;
+    private CoverScreen cover; // next turn on the outside screen, or null
+    private boolean flipWatch;
+
+    // Opening the flip mid-drive goes straight back to the driving screen instead of the home screen.
+    // The main screen (display 0) turning on is the flip opening. ACTION_SCREEN_ON doesn't work for this:
+    // the lit outside screen keeps the phone "interactive", so opening the flip only switches displays
+    // and no SCREEN_ON is sent (tested 2026-11-23). The start is delayed because the Dumb Down launcher
+    // brings itself to the front as the flip opens; starting first left it on top. Starting an activity
+    // from the background is allowed because the app holds "display over other apps" (CoverScreen).
+    private int mainState = Display.STATE_UNKNOWN;
+    private final DisplayManager.DisplayListener flipOpened = new DisplayManager.DisplayListener() {
+        @Override public void onDisplayChanged(int id) {
+            if (id != Display.DEFAULT_DISPLAY || ended) return;
+            Display d = getSystemService(DisplayManager.class).getDisplay(id);
+            int state = d == null ? Display.STATE_UNKNOWN : d.getState();
+            boolean opened = state == Display.STATE_ON && mainState != Display.STATE_ON;
+            mainState = state;
+            if (!opened) return;
+            android.util.Log.i("MapsNav", "flip opened: back to driving screen");
+            main.postDelayed(() -> { if (!ended) startActivity(new Intent(NavService.this, MapActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)); }, 700);
+        }
+        @Override public void onDisplayAdded(int id) {}
+        @Override public void onDisplayRemoved(int id) {}
+    };
 
     @Override public IBinder onBind(Intent i) { return null; }
 
@@ -78,6 +106,14 @@ public class NavService extends Service implements LocationListener {
         instance = this;
         if (speaker == null) speaker = new Speaker(this);
         startForeground(1, notification("Starting…"));
+        if (cover == null) cover = CoverScreen.show(this);
+        if (!flipWatch) {
+            Display d = getSystemService(DisplayManager.class).getDisplay(Display.DEFAULT_DISPLAY);
+            mainState = d == null ? Display.STATE_UNKNOWN : d.getState();
+            getSystemService(DisplayManager.class).registerDisplayListener(flipOpened, main);
+            flipWatch = true;
+        }
+        if (cover != null) cover.status("starting…", dest.name);
         wake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "maps:nav");
         wake.acquire(6 * 60 * 60 * 1000L);
 
@@ -124,8 +160,24 @@ public class NavService extends Service implements LocationListener {
         for (String s : u.speak) speaker.say(s);
         if (u.offRoute && !rerouting && System.currentTimeMillis() - lastReroute > REROUTE_GAP_MS) reroute(l);
         if (listener != null) listener.onNav(u, l, engine.route());
+        if (cover != null && !rerouting) cover.update(Glance.of(engine.route(), u, dest.name, Fmt.arrival(u.etaSeconds)));
+        if (u.turnNow >= 0 && buzzOn(this)) buzz(engine.route().maneuvers.get(u.turnNow).type);
         updateNotification(u);
         if (u.arrived) main.postDelayed(this::finish, 8000);
+    }
+
+    // ---- buzz at each turn, like Apple Watch taps: right = two short, left = one long, straight-ish = none.
+    // Fires with the right-at-the-turn voice prompt. On by default; toggled with 0 while driving (MapActivity).
+    private static final long[] BUZZ_RIGHT = {0, 140, 140, 140}, BUZZ_LEFT = {0, 450};
+
+    static boolean buzzOn(Context c) { return c.getSharedPreferences("settings", MODE_PRIVATE).getBoolean("buzz", true); }
+    static void setBuzz(Context c, boolean on) { c.getSharedPreferences("settings", MODE_PRIVATE).edit().putBoolean("buzz", on).apply(); }
+
+    private void buzz(int maneuverType) {
+        float a = TurnArrowView.angle(maneuverType);
+        if (Math.abs(a) < 20) return; // keep straight / slight: nothing to do
+        android.os.Vibrator v = getSystemService(android.os.Vibrator.class);
+        if (v != null && v.hasVibrator()) v.vibrate(android.os.VibrationEffect.createWaveform(a > 0 ? BUZZ_RIGHT : BUZZ_LEFT, -1));
     }
 
     private void reroute(Location from) {
@@ -133,6 +185,7 @@ public class NavService extends Service implements LocationListener {
         lastReroute = System.currentTimeMillis();
         speaker.say("Rerouting.");
         if (listener != null) listener.onRerouting();
+        if (cover != null) cover.status("rerouting…", "");
         double heading = from.hasBearing() && from.getSpeed() > 2 ? from.getBearing() : Double.NaN;
         net.execute(() -> {
             try {
@@ -182,6 +235,8 @@ public class NavService extends Service implements LocationListener {
         if (lm != null) lm.removeUpdates(this);
         if (speaker != null) speaker.shutdown();
         if (wake != null && wake.isHeld()) wake.release();
+        if (cover != null) cover.hide();
+        if (flipWatch) { getSystemService(DisplayManager.class).unregisterDisplayListener(flipOpened); flipWatch = false; }
         net.shutdownNow();
         instance = null;
         if (listener != null) listener.onEnded();

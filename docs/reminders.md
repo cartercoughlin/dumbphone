@@ -8,12 +8,12 @@ Open **reminders** from the launcher's **all** list.
 
 | Screen | Left soft key | OK | Right soft key |
 | --- | --- | --- | --- |
-| List | type a reminder | open the focused row | speak a reminder |
-| Listening | cancel | — | type instead |
+| List | type a reminder | open the focused row | speak a reminder (hold to talk) |
+| Listening | type instead (keeps what was heard) | done (stop and transcribe) | cancel |
 | New / edit | cancel | select | save |
 | Ringing | snooze 10 min | select | done |
 
-1. Choose **new reminder** (or press the right soft key) and say something like "call mom tomorrow at 5".
+1. **Hold `*`**, say something like "call mom tomorrow at 5", and let go. Letting go ends the recording, the same as hold-`*` voice typing elsewhere on the phone. Holding the right soft key works the same way. After a quick tap of either key (or choosing **new reminder**), talk, then press OK (**done**) or `*`. Press **type** to switch to typing. Recording also stops on its own after 10 seconds. Transcribing takes about 2–3 seconds. On the new/edit screen, `*` goes to the T9 keyboard, so hold-`*` dictates into the text field.
 2. On the confirm screen you can fix the text with T9. The **day**, **hour** and **minute** rows are a time selector: press ◀ ▶ to move by a day, an hour or 5 minutes. The line above them shows when the reminder rings and how far away that is.
 3. Save. The list groups reminders under *today*, *tomorrow*, *this week* and *later*. Open one to edit or delete it.
 
@@ -27,9 +27,24 @@ When a reminder is due, the phone wakes and shows a full-screen ring screen. The
 - **Storage:** a JSON list in the app's SharedPreferences.
 - **TCL quirk:** the firmware adds a grey soft-key strip (`android:id/decor_menu_bar`) to every window. `Ui.java` hides it and draws the app's own soft-key labels.
 
+## Known pitfalls
+
+- **The phone's recognizer never stops recording by itself.** `com.offlineinc.voicetotext` runs Whisper on the phone, and it has no end-of-speech detection. A tapped *speak* recorded until the screen closed and returned nothing; TT9's hold-`*` works only because it stops on release. The app ends the recording itself: on a second press, on release, or after 10 s. If the recognizer dies (fed only silence, it crashed after about 22 s), the app gives up after 30 s.
+- **Whisper's text needs cleanup.** It wrote `>> Call Mom Tomorrow 5.`, with a speaker mark, no "at", and a trailing period. `Parser` strips `>>` and `[TAGS]`, and reads a bare number right after a day word ("tomorrow 5") as a time.
+- **The ring screen crashed every due reminder** ("Reminders keeps stopping"), so tapping the notification did nothing. `Ui.screen` touched the window's insets before its decor view existed. It now creates the decor view first.
+
+- **Holding a key repeats it.** Android sends repeated key-down events while a key is held. An early build acted on every repeat: holding *speak* went speak → type → save → speak in a loop, so the mic flickered and the app saved a pile of empty reminders. The key handlers in `MainActivity` and `RingActivity` now ignore repeats (`getRepeatCount() > 0`).
+
 ## Building
 
-There is no Gradle; `build.sh` calls the Android SDK tools directly. You need the Android SDK (build-tools 36.0.0 and platform `android-37.0`) and Android Studio's bundled JDK. The script runs the parser tests first.
+There is no Gradle; `build.sh` calls the Android SDK tools directly. You need the Android SDK (build-tools 36.0.0 and platform `android-37.0`) in `~/Library/Android/sdk`, and a JDK: Android Studio's bundled one, or `brew install openjdk@21`. Without Android Studio:
+
+```sh
+brew install openjdk@21 android-commandlinetools
+JAVA_HOME=/opt/homebrew/opt/openjdk@21 sdkmanager --sdk_root=$HOME/Library/Android/sdk "build-tools;36.0.0" "platforms;android-37.0"
+```
+
+ The script runs the parser tests first.
 
 ```sh
 cd reminders

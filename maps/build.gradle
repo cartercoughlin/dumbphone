@@ -14,12 +14,14 @@ android {
         versionName '1.0'
         // The T408DL is 32-bit only; shipping one ABI keeps MapLibre's native code small.
         ndk { abiFilters 'armeabi-v7a' }
-        // TomTom Routing API key for traffic-aware routes: `tomtom.key=...` in local.properties
-        // (git-ignored). Empty means plain Valhalla routing.
-        def props = new Properties()
-        def lp = rootProject.file('local.properties')
-        if (lp.exists()) lp.withInputStream { props.load(it) }
-        buildConfigField 'String', 'TOMTOM_KEY', "\"${props.getProperty('tomtom.key', '')}\""
+        // API keys from the git-ignored local.properties. Empty means that feature is off:
+        //   placesApiKey=...  Google Places business search (else free Census + Photon only)
+        //   tomtom.key=...    TomTom traffic-aware routing (else plain Valhalla)
+        def localProps = new Properties()
+        def localFile = rootProject.file('local.properties')
+        if (localFile.exists()) localFile.withInputStream { localProps.load(it) }
+        buildConfigField 'String', 'PLACES_API_KEY', "\"${localProps.getProperty('placesApiKey', '')}\""
+        buildConfigField 'String', 'TOMTOM_KEY', "\"${localProps.getProperty('tomtom.key', '')}\""
     }
 
     compileOptions {
@@ -41,11 +43,17 @@ android {
     buildTypes {
         debug { signingConfig signingConfigs.maps }
         release {
-            minifyEnabled false
+            // R8 strips unused Java code (MapLibre ships its own keep rules), so less code is
+            // loaded into the phone's ~900 MB of RAM. Install this build on the phone, not debug.
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
             signingConfig signingConfigs.maps
         }
     }
 
+    // Sideloaded, never published to Play, so Play's minimum-targetSdk rule doesn't apply.
+    lint { disable 'ExpiredTargetSdkVersion' }
     testOptions { unitTests.returnDefaultValues = true }
     buildFeatures { buildConfig true }
 }

@@ -62,6 +62,9 @@ public class MapActivity extends Activity implements NavService.Listener, Locati
     private enum Mode { BROWSE, PREVIEW, DRIVE }
 
     private Mode mode = Mode.BROWSE;
+    private static final long STAR_HOLD_MS = 400;
+    private boolean starTap; // * is down and hasn't been held long enough to count as a hold
+    private final Runnable starHold = () -> { starTap = false; openSearch(true); };
     private MapView mapView;
     private MapLibreMap map;
     private Style style;
@@ -82,12 +85,20 @@ public class MapActivity extends Activity implements NavService.Listener, Locati
     private boolean overview;
     private float zoomBucket = -1;
     private boolean areaChecked;
+    private String tripId; // the saved trip being previewed, or null
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         Clips.get(this); // starts rendering the distance phrases ("In half a mile") in the background
         MapLibre.getInstance(this);
         OfflineManager.getInstance(this).setMaximumAmbientCacheSize(200L * 1024 * 1024, null);
+        Offline.resumeUnfinished(this); // finish any map save cut short by leaving the app
+        // adb: am start -n com.carter.maps/.MapActivity --es save_box "west,south,east,north" (see docs/maps.md)
+        String box = getIntent().getStringExtra("save_box");
+        if (box != null) {
+            String[] v = box.split(",");
+            Offline.saveBox(this, Double.parseDouble(v[0]), Double.parseDouble(v[1]), Double.parseDouble(v[2]), Double.parseDouble(v[3]));
+        }
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(0xFFF6F3EE);
@@ -336,20 +347,35 @@ public class MapActivity extends Activity implements NavService.Listener, Locati
     @Override protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
         if (req == REQ_SEARCH && res == RESULT_OK) {
+            Trip t = data != null && data.hasExtra("trip") ? Trip.find(this, data.getStringExtra("trip")) : null;
+            if (t != null) { enterTrip(t); return; }
             Place p = Place.from(data);
-            if (p != null) { Place.remember(this, p); enterPreview(p); }
+            if (p != null) enterPreview(p);
         }
     }
 
-    private void enterPreview(Place p) {
+    private void previewScreen(Place p, String status) {
         mode = Mode.PREVIEW;
         dest = p;
         previewRoute = null;
         banner.setVisibility(View.GONE);
         credit.setVisibility(View.VISIBLE);
         softKeys("back", "", "");
-        cardText(p.name, "finding a route…", p.detail.isEmpty() ? null : p.detail);
+        cardText(p.name, status, p.detail.isEmpty() ? null : p.detail);
         ((GeoJsonSource) style.getSource("dest")).setGeoJson(Feature.fromGeometry(Point.fromLngLat(p.lon, p.lat)));
+    }
+
+    /** Opens a saved trip: its stored route, no network needed. */
+    private void enterTrip(Trip t) {
+        previewScreen(t.dest, "opening saved trip…");
+        tripId = t.id;
+        try { showPreview(t.dest, t.route()); }
+        catch (Exception e) { cardText(t.dest.name, "saved trip is unreadable", "unsave it and save it again"); softKeys("back", "", "unsave"); }
+    }
+
+    private void enterPreview(Place p) {
+        previewScreen(p, "finding a route…");
+        tripId = null;
         Location from = here;
         if (from == null) {
             cardText(p.name, "waiting for your location…", "go outside or near a window for GPS");
@@ -374,10 +400,34 @@ public class MapActivity extends Activity implements NavService.Listener, Locati
         String arrive = "arrive " + Fmt.arrival(r.time);
         if (r.trafficDelay >= 60) arrive += " · +" + Math.round(r.trafficDelay / 60) + " min traffic";
         cardText(p.name, Fmt.eta(r.time) + " · " + Fmt.miles(r.length), arrive);
-        softKeys("back", "go", "demo");
+        softKeys("back", "go", tripId == null ? "save" : "unsave");
         setRoute(r, null);
         fitRoute(r, 0);
-        Offline.saveRoute(this, r);
+        if (tripId == null) Offline.saveRoute(this, r); // a saved trip already has its own map
+    }
+
+    /** Right soft key in preview: keep this route (and its map) as a saved trip, or remove it. */
+    private void toggleSaved() {
+        try {
+            if (tripId == null) {
+                if (previewRoute == null) return;
+                Trip t = Trip.save(this, dest, previewRoute);
+                tripId = t.id;
+                Offline.saveTrip(this, t.id, previewRoute);
+                softR.setText("unsave");
+                cardNote.setText(Offline.unmetered(this) ? "saved: find it in search" : "saved: map downloads next time on Wi-Fi");
+            } else {
+                Trip.remove(this, tripId);
+                Offline.deleteTrip(this, tripId);
+                tripId = null;
+                softR.setText(previewRoute == null ? "" : "save");
+                cardNote.setText("removed from saved trips");
+            }
+            cardNote.setVisibility(View.VISIBLE);
+        } catch (Exception e) {
+            cardNote.setText("couldn't save: " + e.getMessage());
+            cardNote.setVisibility(View.VISIBLE);
+        }
     }
 
     private void fitRoute(Route r, int fromIndex) {
@@ -398,6 +448,7 @@ public class MapActivity extends Activity implements NavService.Listener, Locati
         if (previewRoute == null || dest == null) return;
         NavService.pendingRoute = previewRoute;
         NavService.pendingDest = dest;
+        if (!sim) Place.remember(this, dest); // recents are places you've driven to, not browsed or demoed
         startForegroundService(new Intent(this, NavService.class).putExtra(NavService.EXTRA_SIM, sim));
         enterDrive();
     }
@@ -451,7 +502,7 @@ public class MapActivity extends Activity implements NavService.Listener, Locati
                 bannerDist.setText(Speech.shortDistance(u.distToNext));
                 bannerStreet.setText(m.isArrival() ? (dest != null ? dest.name : "destination") : (m.street.isEmpty() ? m.instruction : m.street));
             }
-            cardText(Fmt.arrival(u.etaSeconds), Fmt.eta(u.etaSeconds) + " · " + Fmt.miles(u.remaining), null);
+            cardText(Fmt.arrival(u.etaSeconds), Fmt.eta(u.etaSeconds) + " · " + Fmt.miles(u.remaining), NavService.buzzOn(this) ? null : "turn buzz off · 0 to turn on");
             cardTitle.append("  arrival");
 
             // remaining route only
@@ -496,9 +547,28 @@ public class MapActivity extends Activity implements NavService.Listener, Locati
 
     // ================================================================ keys
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
-        if (e.getAction() != KeyEvent.ACTION_DOWN) return super.dispatchKeyEvent(e);
         if (map == null) return super.dispatchKeyEvent(e);
         int k = e.getKeyCode();
+        // On the map, tap * zooms out (on release) and hold * opens voice search, matching the
+        // phone's hold-* voice typing everywhere else.
+        // A timer decides tap vs hold because this phone doesn't deliver * auto-repeats to the app
+        // (an injected long-press arrived as just down + up when tested on the T408DL).
+        if (k == KeyEvent.KEYCODE_STAR && mode == Mode.BROWSE) {
+            if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
+                starTap = true;
+                main.removeCallbacks(starHold);
+                main.postDelayed(starHold, STAR_HOLD_MS);
+            } else if (e.getAction() == KeyEvent.ACTION_UP && starTap) {
+                starTap = false;
+                main.removeCallbacks(starHold);
+                zoom(k);
+            }
+            return true;
+        }
+        if (e.getAction() != KeyEvent.ACTION_DOWN) return super.dispatchKeyEvent(e);
+        // Holding a key auto-repeats ACTION_DOWN. A held speak key opened a new voice search per
+        // repeat, each grabbing the mic, which made it flicker in and out.
+        if ((k == KeyEvent.KEYCODE_SOFT_LEFT || k == KeyEvent.KEYCODE_SOFT_RIGHT) && e.getRepeatCount() > 0) return true;
         boolean ok = k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER;
         switch (mode) {
             case BROWSE:
@@ -511,7 +581,8 @@ public class MapActivity extends Activity implements NavService.Listener, Locati
                 if (k == KeyEvent.KEYCODE_SOFT_LEFT || k == KeyEvent.KEYCODE_BACK) { enterBrowse(); return true; }
                 if (ok && previewRoute == null && dest != null) { enterPreview(dest); return true; }
                 if (ok) { startNav(false); return true; }
-                if (k == KeyEvent.KEYCODE_SOFT_RIGHT) { startNav(true); return true; }
+                if (k == KeyEvent.KEYCODE_SOFT_RIGHT) { toggleSaved(); return true; }
+                if (k == KeyEvent.KEYCODE_0) { startNav(true); return true; } // demo (simulated drive)
                 if (pan(k) || zoom(k)) return true;
                 break;
             case DRIVE:
@@ -533,6 +604,13 @@ public class MapActivity extends Activity implements NavService.Listener, Locati
                     return true;
                 }
                 if (k == KeyEvent.KEYCODE_BACK) { moveTaskToBack(true); return true; }
+                if (k == KeyEvent.KEYCODE_0) { // turn buzz on/off, takes effect at the next turn
+                    boolean on = !NavService.buzzOn(this);
+                    NavService.setBuzz(this, on);
+                    cardNote.setText(on ? "turn buzz on" : "turn buzz off · 0 to turn on");
+                    cardNote.setVisibility(View.VISIBLE);
+                    return true;
+                }
                 if (zoom(k)) return true;
                 break;
         }
