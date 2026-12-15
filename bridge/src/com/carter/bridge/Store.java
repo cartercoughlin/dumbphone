@@ -18,6 +18,10 @@ final class Store {
     /** The Twilio Function's full https URL, e.g. https://bridge-1234.twil.io/callback */
     static String url(Context c) { return prefs(c).getString("url", ""); }
     static String secret(Context c) { return prefs(c).getString("secret", ""); }
+    /** Your iPhone number as E.164, learned from the Function's reply (or set over adb). */
+    static String iphone(Context c) { return prefs(c).getString("iphone", ""); }
+    /** Answer the callback automatically (on unless the "autoAnswer" pref is set false). */
+    static boolean autoAnswer(Context c) { return prefs(c).getBoolean("autoAnswer", true); }
     static boolean configured(Context c) { return url(c).startsWith("https://") && secret(c).length() >= 16; }
 
     static void save(Context c, String url, String secret) {

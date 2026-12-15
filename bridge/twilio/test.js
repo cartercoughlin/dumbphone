@@ -31,7 +31,7 @@ const secret = ctx.BRIDGE_SECRET;
   assert.equal(created.length, 0, 'nothing dialed yet');
 
   const ok = await run({ secret, to: '(555) 234-4567', name: 'Mom' });
-  assert.equal(ok.status, 200); assert.deepEqual(ok.body, { ok: true, sid: 'CA1' });
+  assert.equal(ok.status, 200); assert.deepEqual(ok.body, { ok: true, sid: 'CA1', from: '+15553002222' });
   const p = created[0];
   assert.equal(p.to, '+15552001111'); assert.equal(p.from, '+15553002222');
   assert.equal(p.url, 'https://bridge-1234.twil.io/callback?step=answer&to=5552344567');

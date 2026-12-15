@@ -41,7 +41,9 @@ adb shell su -c 'am force-stop com.carter.bridge; d=/data/data/com.carter.bridge
 | Calling | back | — | — |
 | Setup | cancel | select | save |
 
-Type a name with T9 to filter contacts, or type a 10-digit number. Press down to move into the list. **Recent** shows your last 8 bridge calls. After you pick someone, the phone rings within a few seconds. The incoming call shows your iPhone number. Answer, and you'll hear it ringing them. Say "hi" or wait about 2 seconds.
+Type a name with T9 to filter contacts, or type a 10-digit number. Press down to move into the list. **Recent** shows your last 8 bridge calls. After you pick someone, the callback arrives within a few seconds. The app **answers it for you**, and after about 2 seconds of silence (answering machine detection) you hear it ringing them. While the call is up, a panel across the top of the call screen and on the outer screen shows **the person you're calling and their number** (for example `Mom` and `(865) 555-1234`), instead of your own contact.
+
+How that works: for 60 seconds after a request, the app watches for a call from your iPhone number (PHONE_STATE receiver, `Callback.java`). When that call rings, it answers it and draws the panel as an overlay window on both displays (`Overlay.java`). Keys and the flip still go to the call screen underneath. The panel goes away when the call ends. Contacts are never changed. Your iPhone number comes back in the Function's reply (`from`) and is saved in the app's prefs as `iphone`. To answer callbacks yourself, set the boolean pref `autoAnswer` to false.
 
 ## Things to know
 

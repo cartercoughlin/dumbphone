@@ -26,5 +26,8 @@ echo "built Bridge.apk ($(stat -f %z Bridge.apk) bytes)"
 if [ "${1:-}" = install ]; then
   # uses the only connected device, or set ANDROID_SERIAL to pick one
   adb install -r Bridge.apk
-  adb shell pm grant com.carter.bridge android.permission.READ_CONTACTS
+  for p in READ_CONTACTS READ_PHONE_STATE READ_CALL_LOG ANSWER_PHONE_CALLS; do
+    adb shell pm grant com.carter.bridge android.permission.$p
+  done
+  adb shell appops set com.carter.bridge SYSTEM_ALERT_WINDOW allow
 fi

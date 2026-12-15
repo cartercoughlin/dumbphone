@@ -77,7 +77,8 @@ exports.handler = async function (context, event, callback) {
       machineDetectionTimeout: 10,
       machineDetectionSilenceTimeout: 2000,
     });
-    return json(callback, 200, { ok: true, sid: call.sid });
+    // `from` lets the app recognise (and relabel and auto-answer) the callback.
+    return json(callback, 200, { ok: true, sid: call.sid, from: IPHONE_NUMBER });
   } catch (e) {
     console.error('bridge: calls.create failed', e.message);
     return json(callback, 502, { ok: false, error: e.message });

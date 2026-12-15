@@ -15,7 +15,7 @@ final class Api {
     private Api() {}
 
     /** Returns null on success, or a short lowercase reason to show. */
-    static String requestCall(String url, String secret, String ten, String name) {
+    static String requestCall(android.content.Context ctx, String url, String secret, String ten, String name) {
         HttpURLConnection c = null;
         try {
             String body = "secret=" + enc(secret) + "&to=" + enc(ten) + "&name=" + enc(name == null ? "" : name);
@@ -28,9 +28,16 @@ final class Api {
             try (OutputStream o = c.getOutputStream()) { o.write(body.getBytes(StandardCharsets.UTF_8)); }
             int code = c.getResponseCode();
             String text = read(code < 400 ? c.getInputStream() : c.getErrorStream());
-            String err = null;
-            try { err = new JSONObject(text).optString("error", null); } catch (Exception ignored) {}
-            if (code == 200) return null;
+            String err = null, from = null;
+            try {
+                JSONObject o = new JSONObject(text);
+                err = o.optString("error", null);
+                from = o.optString("from", null);
+            } catch (Exception ignored) {}
+            if (code == 200) {
+                if (from != null && from.startsWith("+")) Store.prefs(ctx).edit().putString("iphone", from).apply();
+                return null;
+            }
             return err != null ? err.toLowerCase() : "server said " + code;
         } catch (java.net.UnknownHostException e) {
             return "no connection";

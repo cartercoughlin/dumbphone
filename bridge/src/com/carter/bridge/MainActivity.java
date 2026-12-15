@@ -53,8 +53,11 @@ public class MainActivity extends Activity {
         getWindow().getDecorView().setBackgroundColor(Ui.BG);
         getWindow().setStatusBarColor(Ui.BG);
         getWindow().setNavigationBarColor(Ui.BG);
-        if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED)
-            requestPermissions(new String[]{Manifest.permission.READ_CONTACTS}, REQ_PERMS);
+        List<String> need = new ArrayList<>();
+        for (String p : new String[]{Manifest.permission.READ_CONTACTS,
+                Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_CALL_LOG, Manifest.permission.ANSWER_PHONE_CALLS})
+            if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) need.add(p);
+        if (!need.isEmpty()) requestPermissions(need.toArray(new String[0]), REQ_PERMS);
     }
 
     @Override protected void onResume() {
@@ -216,11 +219,14 @@ public class MainActivity extends Activity {
         final int id = ++requestId;
         final String url = Store.url(this), secret = Store.secret(this);
         new Thread(() -> {
-            String err = Api.requestCall(url, secret, ten, name);
+            String err = Api.requestCall(getApplicationContext(), url, secret, ten, name);
+            if (err == null) Callback.arm(getApplicationContext(), name, ten);
             runOnUiThread(() -> {
                 if (id != requestId || mode != Mode.RINGING) return;
                 if (err == null) {
-                    st.setText("your phone will ring.\nanswer and it calls them.");
+                    boolean auto = Store.autoAnswer(this) && !Store.iphone(this).isEmpty()
+                            && checkSelfPermission(Manifest.permission.ANSWER_PHONE_CALLS) == PackageManager.PERMISSION_GRANTED;
+                    st.setText(auto ? "connecting…" : "your phone will ring.\nanswer and it calls them.");
                     st.setTextColor(Ui.HL);
                 } else {
                     message("call didn't start", err);
