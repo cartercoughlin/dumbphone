@@ -24,6 +24,8 @@ Follow these in order. Steps 1–4 are needed for everything; after that, set up
 - **A Mac** (the build scripts assume macOS paths; see step 2 to override them), and a USB **data** cable. Some cables only charge.
 - **For Bridge only:** an iPhone number and a Twilio account with a payment method.
 
+Call forwarding from your iPhone and Smart Txt (iMessage) setup are handled by the company the phone comes from, so they aren't covered here.
+
 ### 1. Turn on USB debugging on the phone
 
 1. Open **Settings → About phone**, then press **Build number** seven times until it says you're a developer.
@@ -146,14 +148,6 @@ This one has the most setup: a Twilio account, a verified caller ID, a small Twi
 2. Verify your iPhone number as a caller ID.
 3. Create a Twilio Function from `bridge/twilio/callback.js`, with three environment variables, and deploy it.
 4. Run `cd bridge && ./build.sh install`, then give the app the Function URL and secret.
-
-### 10. Calls and texts from your iPhone number
-
-These steps aren't code, but they're what makes the flip phone usable as your only phone:
-
-- **Incoming calls:** forward the iPhone's calls to the flip phone's number. On Verizon, dial `*72` followed by the flip phone's 10-digit number from the iPhone. On AT&T or T-Mobile, use **Settings → Phone → Call Forwarding**.
-- **iMessage and texts:** sign in to **Smart Txt** in the Dumb Down launcher. It registers as an Apple device, so messages to your iPhone number arrive on the flip phone.
-- **Outgoing calls:** use Bridge (step 9). Calls made from the normal dialer show the flip phone's own number.
 
 ---
 

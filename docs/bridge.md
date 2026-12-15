@@ -35,7 +35,7 @@ Twilio only lets you call *from* a number you own or have verified.
 
 1. In the Console, go to **Phone Numbers → Manage → Verified Caller IDs** (use the search box at the top if it's not in the sidebar).
 2. Choose **Add a new Caller ID**, enter the iPhone number, and choose **Call me** as the method.
-3. Twilio shows a 6-digit code on screen and calls the iPhone. Answer and type the code. **Turn off forwarding to the flip phone first if you've set it up**, or the verification call rings the flip phone instead. Alternatively, answer it there and enter the code on the flip phone's keypad.
+3. Twilio shows a 6-digit code on screen and calls the iPhone. Answer and type the code. If your iPhone's calls are forwarded to the flip phone, the verification call rings the flip phone instead. Answer it there and enter the code on the flip phone's keypad.
 
 You do **not** need to buy a phone number.
 
@@ -144,7 +144,7 @@ How auto-answer works: for 60 seconds after a request, the app watches for a cal
 - **Security:** the Function refuses short codes, international numbers, and calls to your own numbers. The answer step only dials when the request comes from your own Twilio account (`AccountSid`).
 - **Limits:** US and Canada numbers only (NANP). Calls are capped at 4 hours.
 - **Emergency and short codes** (911, 988, 611 and so on): dial them from the normal phone app. Bridge refuses them.
-- **Incoming calls** aren't handled by Bridge. Forward your iPhone's calls to the flip phone (see the [README](../README.md#10-calls-and-texts-from-your-iphone-number)).
+- **Incoming calls** aren't handled by Bridge. They reach the flip phone through the iPhone call forwarding that the phone's provider sets up.
 
 ## Building and tests
 
