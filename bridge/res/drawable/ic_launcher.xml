@@ -1,0 +1,13 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp" android:viewportWidth="48" android:viewportHeight="48">
+    <path android:fillColor="#FAF594" android:pathData="M24,2a22,22 0,1 0,0.01 0z"/>
+    <!-- glyph bbox is x 15.9–36.6, y 11.4–30.1; shift it onto the circle centre (24,24) -->
+    <group android:translateX="-2.25" android:translateY="3.25">
+    <!-- handset -->
+    <path android:fillColor="#15130C"
+        android:pathData="M17,11.7l3.6,0.8c0.7,0.2 1.4,0.2 1.7,0.9l1.4,3.3c0.2,0.6 0.1,1.3 -0.4,1.7l-1.8,1.5c1.1,2.3 2.9,4.1 5.2,5.2l1.5,-1.8c0.4,-0.5 1.1,-0.7 1.7,-0.4l3.3,1.4c0.7,0.3 1.1,1 0.9,1.7l-0.7,3c-0.2,0.7 -0.8,1.1 -1.4,1.1C23.6,30.1 15.9,22.4 15.9,13.1c0,-0.7 0.5,-1.2 1.1,-1.4z"/>
+    <!-- arc: the call bridging out -->
+    <path android:fillColor="#00000000" android:strokeColor="#15130C" android:strokeWidth="2.2" android:strokeLineCap="round"
+        android:pathData="M27,12.5a8.5,8.5 0,0 1,8.5 8.5M27,17a4,4 0,0 1,4 4"/>
+    </group>
+</vector>

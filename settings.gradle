@@ -15,5 +15,5 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "DumbphoneToolkit"
-include(":app")
+include(":spotify")
 include(":maps")

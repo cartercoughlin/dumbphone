@@ -14,12 +14,14 @@ android {
         versionName '1.0'
         // The T408DL is 32-bit only; shipping one ABI keeps MapLibre's native code small.
         ndk { abiFilters 'armeabi-v7a' }
-        // Google Places key for business search, from the git-ignored local.properties
-        // (placesApiKey=...). Empty means search uses only the free Census + Photon services.
+        // API keys from the git-ignored local.properties. Empty means that feature is off:
+        //   placesApiKey=...  Google Places business search (else free Census + Photon only)
+        //   tomtom.key=...    TomTom traffic-aware routing (else plain Valhalla)
         def localProps = new Properties()
         def localFile = rootProject.file('local.properties')
         if (localFile.exists()) localFile.withInputStream { localProps.load(it) }
         buildConfigField 'String', 'PLACES_API_KEY', "\"${localProps.getProperty('placesApiKey', '')}\""
+        buildConfigField 'String', 'TOMTOM_KEY', "\"${localProps.getProperty('tomtom.key', '')}\""
     }
 
     compileOptions {
@@ -27,14 +29,26 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
+    // A fixed key kept next to this file (git-ignored, like bridge/ and reminders/), so builds
+    // from any checkout or machine install over each other. Back it up; losing it means a reinstall.
+    signingConfigs {
+        maps {
+            storeFile file('debug.keystore')
+            storePassword 'android'
+            keyAlias 'maps'
+            keyPassword 'android'
+        }
+    }
+
     buildTypes {
+        debug { signingConfig signingConfigs.maps }
         release {
             // R8 strips unused Java code (MapLibre ships its own keep rules), so less code is
             // loaded into the phone's ~900 MB of RAM. Install this build on the phone, not debug.
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
-            signingConfig signingConfigs.debug
+            signingConfig signingConfigs.maps
         }
     }
 

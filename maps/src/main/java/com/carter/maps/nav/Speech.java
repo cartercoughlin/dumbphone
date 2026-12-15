@@ -21,6 +21,17 @@ public final class Speech {
         return "In " + Math.round(mi) + " miles";
     }
 
+    /** Every phrase {@link #inDistance} can produce for an early warning (at most about a mile out). */
+    public static java.util.List<String> prefixes() { return PREFIXES; }
+
+    private static final java.util.List<String> PREFIXES;
+    static {
+        java.util.List<String> p = new java.util.ArrayList<>();
+        for (int ft = 100; ft <= 800; ft += 100) p.add("In " + ft + " feet");
+        p.add("In a quarter mile"); p.add("In half a mile"); p.add("In three quarters of a mile"); p.add("In 1 mile");
+        PREFIXES = java.util.Collections.unmodifiableList(p);
+    }
+
     /** Short on-screen distance: "450 ft", "0.3 mi", "12 mi". */
     public static String shortDistance(double m) {
         double mi = m / MI;

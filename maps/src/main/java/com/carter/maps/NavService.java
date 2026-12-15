@@ -22,7 +22,7 @@ import com.carter.maps.nav.Geo;
 import com.carter.maps.nav.NavEngine;
 import com.carter.maps.nav.Route;
 import com.carter.maps.nav.Glance;
-import com.carter.maps.net.Valhalla;
+import com.carter.maps.net.Router;
 
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -99,6 +99,7 @@ public class NavService extends Service implements LocationListener {
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         if (pendingRoute == null || pendingDest == null) { stopSelf(); return START_NOT_STICKY; }
         engine = new NavEngine(pendingRoute);
+        Clips.get(this).prepare(pendingRoute);
         dest = pendingDest;
         pendingRoute = null;
         sim = intent != null && intent.getBooleanExtra(EXTRA_SIM, false);
@@ -188,8 +189,8 @@ public class NavService extends Service implements LocationListener {
         double heading = from.hasBearing() && from.getSpeed() > 2 ? from.getBearing() : Double.NaN;
         net.execute(() -> {
             try {
-                Route r = Valhalla.route(from.getLatitude(), from.getLongitude(), heading, dest.lat, dest.lon);
-                main.post(() -> { engine.setRoute(r); engine.markRerouted(); rerouting = false; });
+                Route r = Router.route(from.getLatitude(), from.getLongitude(), heading, dest.lat, dest.lon);
+                main.post(() -> { Clips.get(this).prepare(r); engine.setRoute(r); engine.markRerouted(); rerouting = false; });
             } catch (Exception e) {
                 main.post(() -> rerouting = false); // try again after REROUTE_GAP_MS
             }

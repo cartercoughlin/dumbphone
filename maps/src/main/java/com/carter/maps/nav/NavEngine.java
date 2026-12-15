@@ -132,6 +132,28 @@ public final class NavEngine {
         return u;
     }
 
+    /**
+     * Everything {@link #update} can say for this route, in driving order, with early warnings
+     * minus their "In half a mile, " prefix (see {@link Speech#prefixes()}). Used to pre-render voice.
+     */
+    public static List<String> phrases(Route r) {
+        List<String> out = new ArrayList<>();
+        List<Route.Maneuver> ms = r.maneuvers;
+        for (int j = 0; j < ms.size(); j++) {
+            Route.Maneuver m = ms.get(j);
+            if (m.isStart()) { add(out, m.pre); add(out, m.post); continue; }
+            add(out, Speech.lowerFirst(Speech.clean(m.alert.isEmpty() ? m.pre : m.alert)));
+            add(out, m.isArrival() ? arrivalLine(m) : m.pre);
+            add(out, m.post);
+        }
+        return out;
+    }
+
+    private static void add(List<String> out, String s) {
+        String c = Speech.clean(s);
+        if (!c.isEmpty() && !out.contains(c)) out.add(c);
+    }
+
     private static String arrivalLine(Route.Maneuver m) {
         return m.isArrival() && !m.pre.isEmpty() ? m.pre : "You have arrived.";
     }
