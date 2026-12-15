@@ -126,7 +126,7 @@ Open **reminders** from the launcher's **all** list, press the right soft key, a
 
 ```sh
 # one-time: a signing key, so later builds install over earlier ones
-# (or restore the existing one from Bitwarden; see Signing keys below)
+# (or restore a saved one; see Signing keys below)
 keytool -genkeypair -keystore maps/debug.keystore -storepass android -keypass android \
   -alias maps -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Maps"
 
@@ -160,7 +160,7 @@ This one has the most setup: a Twilio account, a verified caller ID, a small Twi
 | Texts to your iPhone number stop arriving on the flip | iOS restarts a locked iPhone after about 72 hours of not being unlocked. Until it's unlocked again, it can't relay. **Unlock the iPhone at least every 3 days.** |
 | `adb devices` shows `unauthorized` | Open the flip and accept the USB debugging prompt. If no prompt appears, run `adb kill-server`, then unplug and replug the cable. |
 | Screenshots are black | The flip is closed or the screen is off. Open it. |
-| `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | The app was signed with a different key (for example, a fresh `debug.keystore`). Restore the key from Bitwarden (see [Signing keys](#signing-keys)) and rebuild. Otherwise, run `adb uninstall <package>` and install again, which deletes the app's data. |
+| `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | The app was signed with a different key (for example, a fresh `debug.keystore`). Restore the saved key (see [Signing keys](#signing-keys)) and rebuild. Otherwise, run `adb uninstall <package>` and install again, which deletes the app's data. |
 | A grey soft-key strip covers the bottom of an app | TCL firmware adds `android:id/decor_menu_bar` to every window. The apps here hide it; other apps can't be fixed this way. |
 | A new app isn't on the home grid | The Dumb Down home grid can't be edited through its prefs file. Open new apps from the **all** list. |
 
@@ -171,6 +171,7 @@ spotify/     Spotify launcher wrapper (Gradle)
 reminders/   voice reminders (no Gradle: build.sh)
 maps/        navigation (Gradle, MapLibre)
 bridge/      iPhone-caller-ID calling (no Gradle: build.sh) + twilio/ Function and tests
+scripts/     save-to-bitwarden.sh: back up signing keys
 docs/        one page per app
 ```
 
@@ -180,7 +181,21 @@ Signing keys (`*.keystore`), `local.properties`, and build output are git-ignore
 
 Each app's `debug.keystore` must stay the same across builds. With a different key, you have to uninstall the app before a new build installs, and that deletes its data (saved reminders, map areas, Bridge settings). Reminders and Bridge create their key on the first build; Maps needs the `keytool` step in [step 8](#8-maps).
 
-The current keys are backed up in Bitwarden as secure notes: **Dumbphone signing key: Maps**, **… Bridge** and **… Reminders**. Store and key passwords are `android`, and the alias is the app name. To restore one on a new Mac, open the note, copy only the base64 block, then run (Maps shown):
+**Save each key somewhere safe after your first build**, such as a password manager. Store and key passwords are `android`, and the key alias is the app's folder name.
+
+Example with Bitwarden: [`scripts/save-to-bitwarden.sh`](scripts/save-to-bitwarden.sh) saves each key as a secure note. A note holds the file as base64 text plus a checksum, and it doesn't need Bitwarden Premium. Install the CLI, then run the script from the repo root in a normal Terminal window, because it asks for your Bitwarden login:
+
+```sh
+brew install bitwarden-cli
+scripts/save-to-bitwarden.sh \
+  "Dumbphone signing key: Maps"      maps/debug.keystore      "alias maps, passwords android" \
+  -- "Dumbphone signing key: Bridge"    bridge/debug.keystore    "alias bridge, passwords android" \
+  -- "Dumbphone signing key: Reminders" reminders/debug.keystore "alias reminders, passwords android"
+```
+
+It skips notes that already exist and locks the vault when it's done.
+
+To restore a key on a new Mac, open its note, copy only the base64 block, and then run this (Maps shown):
 
 ```sh
 pbpaste | base64 -d > maps/debug.keystore && shasum -a 256 maps/debug.keystore   # compare with the SHA-256 in the note
