@@ -125,7 +125,8 @@ Open **reminders** from the launcher's **all** list, press the right soft key, a
 ### 8. Maps
 
 ```sh
-# one-time: a signing key, so later builds install over earlier ones (back this file up)
+# one-time: a signing key, so later builds install over earlier ones
+# (or restore the existing one from Bitwarden; see Signing keys below)
 keytool -genkeypair -keystore maps/debug.keystore -storepass android -keypass android \
   -alias maps -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Maps"
 
@@ -159,7 +160,7 @@ This one has the most setup: a Twilio account, a verified caller ID, a small Twi
 | Texts to your iPhone number stop arriving on the flip | iOS restarts a locked iPhone after about 72 hours of not being unlocked. Until it's unlocked again, it can't relay. **Unlock the iPhone at least every 3 days.** |
 | `adb devices` shows `unauthorized` | Open the flip and accept the USB debugging prompt. If no prompt appears, run `adb kill-server`, then unplug and replug the cable. |
 | Screenshots are black | The flip is closed or the screen is off. Open it. |
-| `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | The app was signed with a different key (for example, a fresh `debug.keystore`). Run `adb uninstall <package>` and install again. This deletes the app's data. |
+| `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | The app was signed with a different key (for example, a fresh `debug.keystore`). Restore the key from Bitwarden (see [Signing keys](#signing-keys)) and rebuild. Otherwise, run `adb uninstall <package>` and install again, which deletes the app's data. |
 | A grey soft-key strip covers the bottom of an app | TCL firmware adds `android:id/decor_menu_bar` to every window. The apps here hide it; other apps can't be fixed this way. |
 | A new app isn't on the home grid | The Dumb Down home grid can't be edited through its prefs file. Open new apps from the **all** list. |
 
@@ -173,4 +174,16 @@ bridge/      iPhone-caller-ID calling (no Gradle: build.sh) + twilio/ Function a
 docs/        one page per app
 ```
 
-Signing keys (`*.keystore`), `local.properties`, and build output are git-ignored. Back up each app's `debug.keystore`: without it, you have to uninstall the app before installing a new build, and that deletes its data. Never commit credentials, phone numbers, or Twilio secrets.
+Signing keys (`*.keystore`), `local.properties`, and build output are git-ignored. Never commit credentials, phone numbers, or Twilio secrets.
+
+### Signing keys
+
+Each app's `debug.keystore` must stay the same across builds. With a different key, you have to uninstall the app before a new build installs, and that deletes its data (saved reminders, map areas, Bridge settings). Reminders and Bridge create their key on the first build; Maps needs the `keytool` step in [step 8](#8-maps).
+
+The current keys are backed up in Bitwarden as secure notes: **Dumbphone signing key: Maps**, **… Bridge** and **… Reminders**. Store and key passwords are `android`, and the alias is the app name. To restore one on a new Mac, open the note, copy only the base64 block, then run (Maps shown):
+
+```sh
+pbpaste | base64 -d > maps/debug.keystore && shasum -a 256 maps/debug.keystore   # compare with the SHA-256 in the note
+```
+
+Do this **before** the first build on a new machine, or the build scripts create a new, different key.
