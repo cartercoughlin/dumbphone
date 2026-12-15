@@ -1,12 +1,20 @@
-# Spotify launcher proxy
+# Spotify wrapper
 
-The Android app in `app/` appears as **Spotify** and uses package ID `com.carter.spotifyproxy`. Its launcher activity attempts to start `com.spotify.music.MainActivity` in the separately installed Spotify app, then closes. If the launch fails, it displays a short error message. It does not include, modify, or re-sign Spotify; Spotify remains separately updatable.
+The app in `spotify/` appears in the launcher as **Spotify**, with the package ID `com.carter.spotifyproxy`. When you open it, it starts `com.spotify.music.MainActivity` in the real Spotify app and closes itself. If Spotify can't be launched, for example because it isn't installed, it shows a short error message.
 
-Build using Android Studio or Gradle with Android SDK Platform 35 and Android Gradle Plugin 8.6.1. The project requires access to Google's Maven repository, Maven Central, and the Gradle plugin portal. Install the generated APK over ADB on the phone; ensure Spotify itself is installed first.
+The wrapper doesn't include, modify, or re-sign Spotify, so Spotify still updates normally from Aurora Store.
+
+## Why
+
+Some launchers filter the real Spotify package out of their app list. The wrapper has a different package ID, so it shows up. It won't help if a launcher filters by app label, or if the Spotify account's plan blocks the app.
+
+## Build and install
+
+Install Spotify from Aurora Store first. From the repo root, with `JAVA_HOME` pointing at JDK 21 and `local.properties` in place (see the [README](../README.md#4-get-this-repo)):
 
 ```sh
-adb devices -l
-adb install -r path/to/spotify-proxy.apk
+./gradlew :spotify:assembleDebug
+adb install -r spotify/build/outputs/apk/debug/spotify-debug.apk
 ```
 
-The proxy provides a different package ID for launchers that filter the real Spotify package. It may not help if the launcher filters by app label, plan entitlement, or target activity. The proxy does not provide Android Auto integration on its own.
+It needs Android SDK Platform 35 and Android Gradle Plugin 8.6.1. Gradle downloads AGP from Google's Maven repository.

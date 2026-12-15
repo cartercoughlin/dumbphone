@@ -13,7 +13,7 @@ The app in `maps/` (package `com.carter.maps`) is turn-by-turn driving navigatio
 
 Guidance keeps running with the flip closed: it runs in a foreground service with its own notification. When you arrive it says so and returns to the map.
 
-## Services (free, no API keys)
+## Services (free; only the optional traffic needs a key)
 
 | What | Service |
 | --- | --- |
@@ -37,10 +37,6 @@ Map tiles are nearly all the data used: a route request is about 5 KB and a sear
 
 Tip: preview a trip on Wi-Fi before leaving, and most of that drive needs no map data.
 
-## Voice
-
-The phone came with SVOX Pico, which sounds poor. [RHVoice](https://f-droid.org/packages/com.github.olga_yakovleva.rhvoice.android/) (F-Droid, offline) is installed as the default TTS engine instead. Choose an English voice inside the RHVoice app, then set it under Settings → Accessibility → Text-to-speech.
-
 ## Code layout
 
 - `net/Router`: with a TomTom key, TomTom path → Valhalla `trace_route` → maneuver times scaled to TomTom's traffic-aware total (`Route.withTraffic`); falls back to plain Valhalla `/route` if there's no key or either call fails. Preview shows `+N min traffic` when the delay is a minute or more. Reroutes use the same path and send your heading.
@@ -58,6 +54,9 @@ This module uses Gradle (MapLibre comes from Maven Central). AGP 8.6 needs JDK 1
 
 ```sh
 brew install openjdk@21
+# one-time signing key, so every build installs over the last one (git-ignored: back it up)
+keytool -genkeypair -keystore maps/debug.keystore -storepass android -keypass android \
+  -alias maps -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Maps"
 export JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home
 ./gradlew :maps:testDebugUnitTest      # navigation tests (includes a simulated drive)
 ./gradlew :maps:assembleDebug
@@ -78,6 +77,6 @@ Without a key the app routes with Valhalla as before. A TomTom route response is
 
 ## Voice
 
-Directions use the **Piper neural voice** (`en_US-lessac-medium`) via the offline sherpa-onnx TTS engine (`com.k2fsa.sherpa.onnx.tts.engine`). It's installed from the armeabi-v7a APK in the [sherpa-onnx APK repo](https://huggingface.co/csukuangfj/sherpa-onnx-apk/tree/main/tts-engine-new) and set as the default engine with `adb shell settings put secure tts_default_synth com.k2fsa.sherpa.onnx.tts.engine`. Without it the app uses whatever engine is the default.
+The phone's built-in SVOX Pico voice is hard to understand in a car. Directions use the **Piper neural voice** (`en_US-lessac-medium`) via the offline sherpa-onnx TTS engine (`com.k2fsa.sherpa.onnx.tts.engine`). It's installed from the armeabi-v7a APK in the [sherpa-onnx APK repo](https://huggingface.co/csukuangfj/sherpa-onnx-apk/tree/main/tts-engine-new) and set as the default engine with `adb shell settings put secure tts_default_synth com.k2fsa.sherpa.onnx.tts.engine`. Without it the app uses whatever engine is the default.
 
 On this phone the voice takes about 2× real time to synthesize (4.7 s for a 2.5 s phrase), so speaking live would announce turns late. `Clips` therefore renders each phrase to a WAV ahead of time. The 12 distance prefixes ("In half a mile"), "Rerouting." and "You have arrived." are rendered when the app opens and kept. Each route's instructions (`NavEngine.phrases`) are rendered in driving order as soon as the preview appears, and again after a reroute. `Speaker` plays an early warning as the prefix clip followed by the instruction clip. Any phrase that isn't rendered yet is spoken live. Clips are rendered one at a time, because Android's TTS queue is shared with live speech. About 400 clips are kept in `files/voice/`.

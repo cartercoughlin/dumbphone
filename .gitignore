@@ -1,21 +1,13 @@
+# Gradle and build output
 .gradle/
 build/
-app/build/
 local.properties
+
+# Signing keys are created on first build; back them up, never commit them
 *.keystore
 *.jks
 
-# Third-party downloads and extracted installation artifacts
-/aa4mg-install.zip
-/aa4mg-source.zip
-/aa4mg-source/
-/android-auto-bundle/
-/lsposed-release.json
-/lsposed-zygisk.zip
-/microg-gms.apk
-/microg-nosigspoof.zip
-
-# Reminders build output
+# APKs built by the no-Gradle scripts
+/bridge/Bridge.apk
 /reminders/Reminders.apk
 *.idsig
-/maps/build/

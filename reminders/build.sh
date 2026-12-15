@@ -2,8 +2,8 @@
 # Builds Reminders.apk without Gradle. Usage: ./build.sh [install]
 set -euo pipefail
 cd "$(dirname "$0")"
-SDK=~/Library/Android/sdk; BT=$SDK/build-tools/36.0.0; JAR=$SDK/platforms/android-37.0/android.jar
-JDK="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
+SDK=${ANDROID_HOME:-$HOME/Library/Android/sdk}; BT=$SDK/build-tools/36.0.0; JAR=$SDK/platforms/android-37.0/android.jar
+JDK="${JDK:-/Applications/Android Studio.app/Contents/jbr/Contents/Home}"
 export JAVA_HOME="$JDK" PATH="$JDK/bin:$PATH"
 rm -rf build && mkdir -p build/classes build/res build/dex build/test
 
