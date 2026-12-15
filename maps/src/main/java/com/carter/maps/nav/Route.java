@@ -23,9 +23,13 @@ public final class Route {
     public final double[] lat, lon, cum; // cum[i] = metres from start to point i
     public final List<Maneuver> maneuvers;
     public final double length, time;    // metres, seconds
+    /** Seconds of traffic delay included in {@link #time}, or -1 when the route has no traffic data. */
+    public final double trafficDelay;
 
-    private Route(double[] lat, double[] lon, List<Maneuver> m, double time) {
-        this.lat = lat; this.lon = lon; this.maneuvers = m; this.time = time;
+    private Route(double[] lat, double[] lon, List<Maneuver> m, double time) { this(lat, lon, m, time, -1); }
+
+    private Route(double[] lat, double[] lon, List<Maneuver> m, double time, double trafficDelay) {
+        this.lat = lat; this.lon = lon; this.maneuvers = m; this.time = time; this.trafficDelay = trafficDelay;
         cum = new double[lat.length];
         for (int i = 1; i < lat.length; i++) cum[i] = cum[i - 1] + Geo.dist(lat[i - 1], lon[i - 1], lat[i], lon[i]);
         length = cum.length == 0 ? 0 : cum[cum.length - 1];
@@ -33,6 +37,15 @@ public final class Route {
     }
 
     public int size() { return lat.length; }
+
+    /** This route with every maneuver's time scaled so the total matches a traffic-aware estimate. */
+    public Route withTraffic(double totalSeconds, double delaySeconds) {
+        double sum = 0;
+        for (Maneuver m : maneuvers) sum += m.time;
+        double f = sum > 0 ? totalSeconds / sum : 1;
+        for (Maneuver m : maneuvers) m.time *= f;
+        return new Route(lat, lon, maneuvers, totalSeconds, Math.max(0, delaySeconds));
+    }
 
     /** Parses a Valhalla /route response (single leg or multi-leg). */
     public static Route parse(String json) throws Exception {
@@ -82,6 +95,24 @@ public final class Route {
             out.add(new double[]{lat / 1e6, lon / 1e6});
         }
         return out;
+    }
+
+    /** Google polyline algorithm, precision 6 (Valhalla). */
+    public static String encode(double[] lat, double[] lon) {
+        StringBuilder sb = new StringBuilder();
+        long pLat = 0, pLon = 0;
+        for (int i = 0; i < lat.length; i++) {
+            long a = Math.round(lat[i] * 1e6), b = Math.round(lon[i] * 1e6);
+            put(sb, a - pLat); put(sb, b - pLon);
+            pLat = a; pLon = b;
+        }
+        return sb.toString();
+    }
+
+    private static void put(StringBuilder sb, long v) {
+        v = v < 0 ? ~(v << 1) : v << 1;
+        while (v >= 0x20) { sb.append((char) ((0x20 | (v & 0x1f)) + 63)); v >>= 5; }
+        sb.append((char) (v + 63));
     }
 
     private static int[] next(String s, int i) {

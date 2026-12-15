@@ -14,6 +14,12 @@ android {
         versionName '1.0'
         // The T408DL is 32-bit only; shipping one ABI keeps MapLibre's native code small.
         ndk { abiFilters 'armeabi-v7a' }
+        // TomTom Routing API key for traffic-aware routes: `tomtom.key=...` in local.properties
+        // (git-ignored). Empty means plain Valhalla routing.
+        def props = new Properties()
+        def lp = rootProject.file('local.properties')
+        if (lp.exists()) lp.withInputStream { props.load(it) }
+        buildConfigField 'String', 'TOMTOM_KEY', "\"${props.getProperty('tomtom.key', '')}\""
     }
 
     compileOptions {
@@ -21,10 +27,22 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
+    // A fixed key kept next to this file (git-ignored, like bridge/ and reminders/), so builds
+    // from any checkout or machine install over each other. Back it up; losing it means a reinstall.
+    signingConfigs {
+        maps {
+            storeFile file('debug.keystore')
+            storePassword 'android'
+            keyAlias 'maps'
+            keyPassword 'android'
+        }
+    }
+
     buildTypes {
+        debug { signingConfig signingConfigs.maps }
         release {
             minifyEnabled false
-            signingConfig signingConfigs.debug
+            signingConfig signingConfigs.maps
         }
     }
 

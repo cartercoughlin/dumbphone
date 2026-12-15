@@ -26,7 +26,7 @@ import android.widget.TextView;
 import com.carter.maps.nav.NavEngine;
 import com.carter.maps.nav.Route;
 import com.carter.maps.nav.Speech;
-import com.carter.maps.net.Valhalla;
+import com.carter.maps.net.Router;
 
 import org.maplibre.android.MapLibre;
 import org.maplibre.android.camera.CameraPosition;
@@ -85,6 +85,7 @@ public class MapActivity extends Activity implements NavService.Listener, Locati
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Clips.get(this); // starts rendering the distance phrases ("In half a mile") in the background
         MapLibre.getInstance(this);
         OfflineManager.getInstance(this).setMaximumAmbientCacheSize(200L * 1024 * 1024, null);
 
@@ -358,7 +359,7 @@ public class MapActivity extends Activity implements NavService.Listener, Locati
         }
         net.execute(() -> {
             try {
-                Route r = Valhalla.route(from.getLatitude(), from.getLongitude(), Double.NaN, p.lat, p.lon);
+                Route r = Router.route(from.getLatitude(), from.getLongitude(), Double.NaN, p.lat, p.lon);
                 main.post(() -> showPreview(p, r));
             } catch (Exception e) {
                 main.post(() -> { if (mode == Mode.PREVIEW && dest == p) { cardText(p.name, "couldn't get directions", "check your data connection"); softKeys("back", "retry", ""); } });
@@ -369,7 +370,10 @@ public class MapActivity extends Activity implements NavService.Listener, Locati
     private void showPreview(Place p, Route r) {
         if (mode != Mode.PREVIEW || dest != p) return;
         previewRoute = r;
-        cardText(p.name, Fmt.eta(r.time) + " · " + Fmt.miles(r.length), "arrive " + Fmt.arrival(r.time));
+        Clips.get(this).prepare(r); // render the voice while you look at the preview
+        String arrive = "arrive " + Fmt.arrival(r.time);
+        if (r.trafficDelay >= 60) arrive += " · +" + Math.round(r.trafficDelay / 60) + " min traffic";
+        cardText(p.name, Fmt.eta(r.time) + " · " + Fmt.miles(r.length), arrive);
         softKeys("back", "go", "demo");
         setRoute(r, null);
         fitRoute(r, 0);

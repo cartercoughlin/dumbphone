@@ -124,4 +124,27 @@ public class NavEngineTest {
         double[] p = at(10);
         assertTrue(e.update(p[0], p[1], 13, 0).speak.isEmpty());
     }
+
+    /** Every prompt at any speed must be a pre-rendered phrase, or a distance prefix plus one. */
+    @Test public void everyPromptIsPreRendered() {
+        List<String> phrases = NavEngine.phrases(route);
+        for (String s : phrases) assertTrue("cleaned: " + s, s.equals(Speech.clean(s)));
+        for (double speed : new double[]{6, 13, 22, 31}) {
+            for (String line : drive(new NavEngine(route), speed)) {
+                String text = line.substring(line.indexOf(':') + 1);
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(In [^,]+), (.+)$").matcher(text);
+                if (m.matches()) {
+                    assertTrue("prefix " + m.group(1), Speech.prefixes().contains(m.group(1)));
+                    text = m.group(2);
+                }
+                String t = text;
+                assertTrue("not pre-rendered at " + speed + " m/s: " + text,
+                    phrases.stream().anyMatch(x -> x.equalsIgnoreCase(t)));
+            }
+        }
+    }
+
+    @Test public void distancePrefixesCoverEarlyWarnings() {
+        for (double d = 0; d <= 1609; d += 5) assertTrue(Speech.inDistance(d), Speech.prefixes().contains(Speech.inDistance(d)));
+    }
 }
