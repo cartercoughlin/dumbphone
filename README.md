@@ -178,6 +178,7 @@ This one has the most setup: a Twilio account, a verified caller ID, a small Twi
 | Calls go straight to voicemail after the flip phone restarts | The phone can show LTE bars but stay "out of service" after a reboot. Turn airplane mode on, then off. Check under **Settings → About phone → Status**. |
 | Texts to your iPhone number stop arriving on the flip | iOS restarts a locked iPhone after about 72 hours of not being unlocked. Until it's unlocked again, it can't relay. **Unlock the iPhone at least every 3 days.** |
 | `adb devices` shows `unauthorized` | Open the flip and accept the USB debugging prompt. If no prompt appears, run `adb kill-server`, then unplug and replug the cable. |
+| Smart Txt won't sign in, or something else in the launcher breaks | The vendor may already have a fix that your phone hasn't been offered. See [Diagnosing and updating the Dumb Down launcher](docs/vendor-updates.md). |
 | Screenshots are black | The flip is closed or the screen is off. Open it. |
 | `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | The app was signed with a different key (for example, a fresh `debug.keystore`). Restore the saved key (see [Signing keys](#signing-keys)) and rebuild. Otherwise, run `adb uninstall <package>` and install again, which deletes the app's data. |
 | A grey soft-key strip covers the bottom of an app | TCL firmware adds `android:id/decor_menu_bar` to every window. The apps here hide it; other apps can't be fixed this way. |
@@ -191,7 +192,7 @@ reminders/   voice reminders (no Gradle: build.sh)
 maps/        navigation (Gradle, MapLibre)
 bridge/      iPhone-caller-ID calling (no Gradle: build.sh) + twilio/ Function and tests
 scripts/     save-to-bitwarden.sh: back up signing keys
-docs/        one page per app
+docs/        one page per app, plus vendor-updates.md (launcher fixes and versions)
 ```
 
 Signing keys (`*.keystore`), `local.properties`, and build output are git-ignored. Never commit credentials, phone numbers, or Twilio secrets.
